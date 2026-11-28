@@ -554,6 +554,7 @@ fun HomeScreen(
                             val itemWidth = cellWidth * item.colSpan.coerceIn(1, config.homeColumns)
                             val itemHeight = cellHeight * item.rowSpan.coerceIn(1, config.homeRows)
                             var itemRootPos by remember(item.id) { mutableStateOf(Offset.Zero) }
+                            var liveItemCoords by remember(item.id) { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
 
                             Box(
                                 modifier = Modifier
@@ -566,6 +567,7 @@ fun HomeScreen(
                                     }
                                     .size(width = itemWidth, height = itemHeight)
                                     .onGloballyPositioned { coords ->
+                                        liveItemCoords = coords
                                         if (!isBeingDragged) {
                                             itemRootPos = coords.positionInRoot()
                                         }
@@ -637,7 +639,8 @@ fun HomeScreen(
                                                     moved = true
                                                     holdMenuJob?.cancel()
                                                 }
-                                                val fingerRoot = fingerStartRoot + dragOffsetPx
+                                                val fingerRoot = liveItemCoords?.takeIf { it.isAttached }?.localToRoot(change.position)
+                                                    ?: (fingerStartRoot + dragOffsetPx)
                                                 dragFingerRoot = fingerRoot
                                                 val rBounds = removeBarBoundsInRoot
                                                 val removeThresholdY = if (rBounds.bottom > 0f) {
@@ -707,7 +710,7 @@ fun HomeScreen(
                                                 val target = dragTargetCell
                                                 val dockPos = dragTargetDockPos
                                                 val removeNow = isOverRemoveZone
-                                                val destPage = currentLogicalPage
+                                                val destPage = Math.floorMod(pagerState.currentPage, pageCount)
                                                 draggingItem = null
                                                 dragOffsetPx = Offset.Zero
                                                 dragTargetCell = null
