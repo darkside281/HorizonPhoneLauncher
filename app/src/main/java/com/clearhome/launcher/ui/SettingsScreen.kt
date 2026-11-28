@@ -463,6 +463,13 @@ fun SettingsScreen(
                                         checked = !workState.isWorkProfilePaused,
                                         onCheckedChange = { active -> viewModel.toggleWorkProfile(explicitPause = !active) },
                                     )
+                                    HorizontalDivider()
+                                    SettingsSwitchRow(
+                                        title = "Show Work Toggle on Home Screen",
+                                        subtitle = "Display a quick Work On/Off pill at the top of the Home Screen",
+                                        checked = config.showWorkProfileHomePill,
+                                        onCheckedChange = { show -> viewModel.updateConfig { it.copy(showWorkProfileHomePill = show) } },
+                                    )
                                 } else {
                                     Text(
                                         text = "No Android Work Profile is configured on this device yet. Once added in Android Settings, Horizon automatically adds a Work tab in the App Drawer and a quick pause/resume toggle.",

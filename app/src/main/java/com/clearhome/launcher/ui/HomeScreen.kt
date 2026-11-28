@@ -325,7 +325,7 @@ fun HomeScreen(
                             }
                         }
                     }
-                } else if (showTopSearch || workState.hasWorkProfile || config.focusModeEnabled) {
+                } else if (showTopSearch || (workState.hasWorkProfile && config.showWorkProfileHomePill) || config.focusModeEnabled) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -373,7 +373,7 @@ fun HomeScreen(
                             }
                         }
 
-                        if (workState.hasWorkProfile) {
+                        if (workState.hasWorkProfile && config.showWorkProfileHomePill) {
                             Surface(
                                 modifier = Modifier
                                     .height(48.dp)

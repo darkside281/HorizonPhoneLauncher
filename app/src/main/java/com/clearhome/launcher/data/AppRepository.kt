@@ -201,9 +201,32 @@ class AppRepository(
         }
     }
 
+    fun isDefaultLauncher(): Boolean {
+        val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val resolved = context.packageManager.resolveActivity(homeIntent, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
+        return resolved?.activityInfo?.packageName == context.packageName
+    }
+
+    fun openDefaultHomeSettings() {
+        val candidates = listOf(
+            Intent(Settings.ACTION_HOME_SETTINGS),
+            Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS),
+            Intent(Settings.ACTION_SETTINGS),
+        )
+        for (intent in candidates) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (intent.resolveActivity(context.packageManager) != null) {
+                runCatching {
+                    context.startActivity(intent)
+                    return
+                }
+            }
+        }
+    }
+
     /**
      * Uses Android's built-in Work Profile quiet mode API to pause or resume work apps.
-     * Note: Android allows the default Home launcher to call requestQuietModeEnabled directly.
+     * Note: Android only allows the active default Home launcher to call requestQuietModeEnabled.
      */
     fun setWorkProfilePaused(paused: Boolean): Result<Boolean> {
         val workHandle = _workProfileState.value.workUserHandle

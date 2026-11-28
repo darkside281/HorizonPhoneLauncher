@@ -349,6 +349,7 @@ data class LauncherConfig(
     val focusModeHideBadges: Boolean = true,
     val focusModeMinimalDrawer: Boolean = true,
     val focusBlockedAppKeys: Set<String> = emptySet(),
+    val showWorkProfileHomePill: Boolean = false,
     val badgeStyle: BadgeStyle = BadgeStyle.DOT,
     val swipeUpAction: GestureAction = GestureAction.OpenAppDrawer,
     val swipeDownAction: GestureAction = GestureAction.ExpandNotifications,

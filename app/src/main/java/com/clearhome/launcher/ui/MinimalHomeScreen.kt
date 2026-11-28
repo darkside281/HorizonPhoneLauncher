@@ -214,7 +214,7 @@ fun MinimalHomeScreen(
                     )
 
                     // Optional Focus / Work Profile status pills
-                    if (workState.hasWorkProfile || config.focusModeEnabled) {
+                    if ((workState.hasWorkProfile && config.showWorkProfileHomePill) || config.focusModeEnabled) {
                         Spacer(modifier = Modifier.height(12.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (config.focusModeEnabled) {
@@ -234,7 +234,7 @@ fun MinimalHomeScreen(
                                     }
                                 }
                             }
-                            if (workState.hasWorkProfile) {
+                            if (workState.hasWorkProfile && config.showWorkProfileHomePill) {
                                 Surface(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(18.dp))

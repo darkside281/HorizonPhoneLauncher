@@ -356,10 +356,18 @@ fun AppDrawerSheet(
                             .focusRequester(focusRequester),
                     )
                     IconButton(onClick = { viewModel.openSettings() }) {
-                        Icon(Icons.Default.Settings, contentDescription = "Settings")
+                        Icon(
+                            Icons.Default.Settings,
+                            contentDescription = "Settings",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )
                     }
                     IconButton(onClick = onClose) {
-                        Icon(Icons.Default.Close, contentDescription = "Close drawer")
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = "Close drawer",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )
                     }
                 }
             }
@@ -436,6 +444,11 @@ fun AppDrawerSheet(
                     }
                 } else {
                     // Built-in Android Work Profile Pause/Resume Banner
+                    val workBannerContentColor = if (workState.isWorkProfilePaused) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    }
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -444,8 +457,9 @@ fun AppDrawerSheet(
                             containerColor = if (workState.isWorkProfilePaused) {
                                 MaterialTheme.colorScheme.surfaceContainerHigh
                             } else {
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
                             },
+                            contentColor = workBannerContentColor,
                         ),
                     ) {
                         Row(
@@ -460,6 +474,7 @@ fun AppDrawerSheet(
                                     text = if (workState.isWorkProfilePaused) "Work apps are paused" else "Work apps are active",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold,
+                                    color = workBannerContentColor,
                                 )
                                 Text(
                                     text = if (workState.isWorkProfilePaused) {
@@ -468,7 +483,7 @@ fun AppDrawerSheet(
                                         "Toggle off to pause work apps via Android"
                                     },
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = workBannerContentColor.copy(alpha = 0.82f),
                                 )
                             }
                             Switch(

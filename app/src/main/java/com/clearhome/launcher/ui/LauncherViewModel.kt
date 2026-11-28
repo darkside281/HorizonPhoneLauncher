@@ -256,16 +256,27 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             showMessage("No Android Work Profile found. You can add one in system Settings.")
             return
         }
+        if (!appRepository.isDefaultLauncher()) {
+            showMessage("Set Horizon as your Default Home app to pause/resume Work apps")
+            appRepository.openDefaultHomeSettings()
+            return
+        }
         val targetPause = explicitPause ?: !state.isWorkProfilePaused
         val result = appRepository.setWorkProfilePaused(targetPause)
         result.onSuccess { changed ->
             if (changed) {
                 showMessage(if (targetPause) "Work profile paused" else "Work profile turned on")
             } else {
-                showMessage("Set Horizon Phone Launcher as your default Home app to toggle Work Profile directly")
+                showMessage("Set Horizon as your Default Home app to toggle Work Profile")
+                appRepository.openDefaultHomeSettings()
             }
         }.onFailure { err ->
-            showMessage(err.message ?: "Could not toggle Work Profile")
+            if (err is SecurityException) {
+                showMessage("Android requires Horizon to be your Default Home app to toggle Work apps")
+                appRepository.openDefaultHomeSettings()
+            } else {
+                showMessage(err.message ?: "Could not toggle Work Profile")
+            }
         }
     }
 
