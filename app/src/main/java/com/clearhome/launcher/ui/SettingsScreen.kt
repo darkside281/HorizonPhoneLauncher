@@ -158,9 +158,9 @@ private enum class SettingsPage(
     ),
     ABOUT(
         title = "About & Updates",
-        subtitle = "Version 1.0-beta, GitHub auto-updater & privacy",
+        subtitle = "Version 1.0.1, GitHub auto-updater & privacy",
         icon = Icons.Default.Info,
-        keywords = "about version beta logo privacy updates check download github automatic weekly manual",
+        keywords = "about version logo privacy updates check download github automatic weekly manual",
     ),
 }
 
@@ -744,7 +744,7 @@ fun SettingsScreen(
                                     .padding(horizontal = 8.dp, vertical = 2.dp),
                             ) {
                                 Text(
-                                    text = "BETA",
+                                    text = "v1.0.1",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFF090D1C),
@@ -2396,8 +2396,8 @@ private fun AboutScreen(
     val updateState by viewModel.updateState.collectAsState()
     val versionName = remember {
         runCatching {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.0-beta"
-        }.getOrDefault("1.0-beta")
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.0.1"
+        }.getOrDefault("1.0.1")
     }
     val appIconBitmap = remember {
         runCatching {
@@ -2473,7 +2473,7 @@ private fun AboutScreen(
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                 ) {
                     Text(
-                        text = "BETA",
+                        text = "STABLE",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF090D1C),
@@ -2665,7 +2665,7 @@ private fun AboutScreen(
                         color = MaterialTheme.colorScheme.primary,
                     )
                     Text(
-                        text = "Beta Preview • Local Backup Supported",
+                        text = "Stable Release • Local Backup Supported",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Text(

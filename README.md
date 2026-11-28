@@ -60,7 +60,7 @@ Horizon Phone Launcher contains **zero analytics, zero telemetry, and zero ads**
 
 ## Download & Install
 
-Grab the latest beta APK from the [**Releases**](../../releases) page and install it on any phone running **Android 9 (API 28) or higher**.
+Grab the latest APK from the [**Releases**](../../releases) page and install it on any phone running **Android 9 (API 28) or higher**.
 
 ---
 
