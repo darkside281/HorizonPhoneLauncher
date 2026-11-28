@@ -1,0 +1,1776 @@
+package com.clearhome.launcher.ui
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.Drawable
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DashboardCustomize
+import androidx.compose.material.icons.filled.DoNotDisturbOn
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Work
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.clearhome.launcher.model.BadgeStyle
+import com.clearhome.launcher.model.DrawerScrollDirection
+import com.clearhome.launcher.model.DrawerViewMode
+import com.clearhome.launcher.model.GestureAction
+import com.clearhome.launcher.model.HomeLayoutMode
+import com.clearhome.launcher.model.IconShapeStyle
+import com.clearhome.launcher.model.IconSizeOption
+import com.clearhome.launcher.model.PaddingOption
+import com.clearhome.launcher.model.PageIndicatorStyle
+import com.clearhome.launcher.model.SearchBarPlacement
+import com.clearhome.launcher.model.StatusBarIconMode
+import com.clearhome.launcher.model.SurfaceTintOption
+import com.clearhome.launcher.model.ThemeMode
+import com.clearhome.launcher.model.WidgetCornerStyle
+import com.clearhome.launcher.service.ClearHomeAccessibilityService
+import com.clearhome.launcher.service.ClearHomeNotificationListener
+import kotlin.math.roundToInt
+
+private enum class SettingsPage(
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val keywords: String,
+) {
+    WORKSPACE(
+        title = "Workspace & Dock",
+        subtitle = "Grid layout, padding, scrolling, rotation, labels & dock",
+        icon = Icons.Default.DashboardCustomize,
+        keywords = "home grid columns rows pages padding width height dock infinite wallpaper rotation portrait landscape labels new apps",
+    ),
+    DRAWER(
+        title = "App Drawer",
+        subtitle = "View style, categories, scaling, scroll direction & hidden apps",
+        icon = Icons.Default.Apps,
+        keywords = "drawer apps columns labels icon scale size vertical horizontal categories minimal text list scroll search bar quick launch hidden",
+    ),
+    FOCUS(
+        title = "Focus & Wellbeing",
+        subtitle = "Focus Mode, distracting apps, minimal mode & Digital Wellbeing",
+        icon = Icons.Default.DoNotDisturbOn,
+        keywords = "focus mode digital wellbeing limits minimal distraction badges pause",
+    ),
+    PROFILES(
+        title = "Work & Personal",
+        subtitle = "Android Work Profile pause toggle & profile separation",
+        icon = Icons.Default.Work,
+        keywords = "work personal profile quiet mode pause resume accounts",
+    ),
+    GESTURES(
+        title = "Gestures & Actions",
+        subtitle = "Swipe up/down, double-tap lock, and icon swipes",
+        icon = Icons.Default.TouchApp,
+        keywords = "gestures swipe up down double tap lock notifications accessibility",
+    ),
+    BADGES(
+        title = "Notification Badges",
+        subtitle = "Dots, numeric counts, and notification access",
+        icon = Icons.Default.Notifications,
+        keywords = "badges dots count notifications listener access",
+    ),
+    BACKUP(
+        title = "Backup & Reset",
+        subtitle = "Export or restore local JSON layout backups",
+        icon = Icons.Default.Backup,
+        keywords = "backup restore export import json reset defaults",
+    ),
+    ABOUT(
+        title = "About Horizon",
+        subtitle = "Version 1.0-beta, privacy guarantee & release info",
+        icon = Icons.Default.Info,
+        keywords = "about version beta logo privacy offline",
+    ),
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(
+    viewModel: LauncherViewModel,
+    onClose: () -> Unit,
+    onOpenDefaultHomeSettings: () -> Unit,
+    onOpenNotificationAccessSettings: () -> Unit,
+    onOpenAccessibilitySettings: () -> Unit,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val config by viewModel.config.collectAsState()
+    val allApps by viewModel.allApps.collectAsState()
+    val workState by viewModel.workProfileState.collectAsState()
+
+    val notifGranted = ClearHomeNotificationListener.isPermissionGranted(context)
+    val a11yGranted = ClearHomeAccessibilityService.isEnabled(context)
+
+    var selectedBottomTab by remember { mutableIntStateOf(0) } // 0 = Settings, 1 = Appearance
+    var activeSubPage by remember { mutableStateOf<SettingsPage?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
+
+    var gestureDialogSlot by remember { mutableStateOf<String?>(null) }
+    var homeChoiceDialog by remember { mutableStateOf<String?>(null) }
+    var showHiddenAppsDialog by remember { mutableStateOf(false) }
+    var showFocusAppsDialog by remember { mutableStateOf(false) }
+    var showResetConfirm by remember { mutableStateOf(false) }
+
+    // Back button returns from sub-page to Settings Hub first
+    BackHandler(enabled = activeSubPage != null) {
+        activeSubPage = null
+    }
+
+    // Sub-pages
+    if (activeSubPage != null) {
+        val page = activeSubPage!!
+        if (page == SettingsPage.ABOUT) {
+            AboutScreen(onBack = { activeSubPage = null }, modifier = modifier)
+            return
+        }
+
+        Scaffold(
+            modifier = modifier.fillMaxSize(),
+            topBar = {
+                TopAppBar(
+                    title = { Text(page.title) },
+                    navigationIcon = {
+                        IconButton(onClick = { activeSubPage = null }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                    },
+                )
+            },
+        ) { innerPadding ->
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .navigationBarsPadding(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                when (page) {
+                    SettingsPage.WORKSPACE -> {
+                        item {
+                            SettingsGroupCard(title = "Home Screen Style") {
+                                SettingsActionRow(
+                                    title = "Home Layout Mode",
+                                    value = config.homeLayoutMode.displayName,
+                                    onClick = { homeChoiceDialog = "homeLayoutMode" },
+                                )
+                                Text(
+                                    text = "Switch between Classic Grid (pages, widgets & dock) and Minimal List (one-handed vertical favorites with right-edge A–Z app scrubber).",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        item {
+                            SettingsGroupCard(title = "Home Grid") {
+                                SettingsSliderRow(
+                                    label = "Columns",
+                                    value = config.homeColumns,
+                                    range = 3..7,
+                                    onValueChange = { c -> viewModel.updateConfig { it.copy(homeColumns = c) } },
+                                )
+                                SettingsSliderRow(
+                                    label = "Rows",
+                                    value = config.homeRows,
+                                    range = 4..8,
+                                    onValueChange = { r -> viewModel.updateConfig { it.copy(homeRows = r) } },
+                                )
+                                SettingsSliderRow(
+                                    label = "Home Pages",
+                                    value = config.pageCount,
+                                    range = 1..6,
+                                    onValueChange = { p -> viewModel.updateConfig { it.copy(pageCount = p) } },
+                                )
+                                HorizontalDivider()
+                                SettingsActionRow(
+                                    title = "Width Padding",
+                                    value = config.homeHorizontalPadding.displayName,
+                                    onClick = { homeChoiceDialog = "padH" },
+                                )
+                                SettingsActionRow(
+                                    title = "Height Padding",
+                                    value = config.homeVerticalPadding.displayName,
+                                    onClick = { homeChoiceDialog = "padV" },
+                                )
+                            }
+                        }
+                        item {
+                            SettingsGroupCard(title = "Scrolling & Behavior") {
+                                SettingsSwitchRow(
+                                    title = "Wallpaper Scrolling",
+                                    subtitle = "Pan wallpaper smoothly across home pages",
+                                    checked = config.wallpaperScrolling,
+                                    onCheckedChange = { on -> viewModel.updateConfig { it.copy(wallpaperScrolling = on) } },
+                                )
+                                SettingsSwitchRow(
+                                    title = "Infinite Scrolling",
+                                    subtitle = "Loop seamlessly between last and first page",
+                                    checked = config.infiniteScrolling,
+                                    onCheckedChange = { on -> viewModel.updateConfig { it.copy(infiniteScrolling = on) } },
+                                )
+                                SettingsSwitchRow(
+                                    title = "Lock Home Screen Layout",
+                                    subtitle = "Prevent moving, resizing, or removing items; holding an app shows its shortcuts & options",
+                                    checked = config.lockHomeLayout,
+                                    onCheckedChange = { locked -> viewModel.updateConfig { it.copy(lockHomeLayout = locked) } },
+                                )
+                                SettingsSwitchRow(
+                                    title = "Lock Home Screen Rotation",
+                                    subtitle = "Keep Home Screen in portrait (turn off to allow landscape rotation)",
+                                    checked = config.lockHomeRotation,
+                                    onCheckedChange = { locked -> viewModel.updateConfig { it.copy(lockHomeRotation = locked) } },
+                                )
+                                SettingsSwitchRow(
+                                    title = "Show Home Icon Labels",
+                                    subtitle = "Turn off to hide app and folder names on Home",
+                                    checked = config.showHomeLabels,
+                                    onCheckedChange = { show -> viewModel.updateConfig { it.copy(showHomeLabels = show) } },
+                                )
+                                SettingsSwitchRow(
+                                    title = "Add New Apps to Home Screen",
+                                    subtitle = "Automatically place newly installed apps on Home",
+                                    checked = config.addNewAppsToHome,
+                                    onCheckedChange = { on -> viewModel.updateConfig { it.copy(addNewAppsToHome = on) } },
+                                )
+                            }
+                        }
+                        item {
+                            SettingsGroupCard(title = "Bottom Dock") {
+                                SettingsSwitchRow(
+                                    title = "Show Bottom Dock",
+                                    checked = config.showDock,
+                                    onCheckedChange = { show -> viewModel.updateConfig { it.copy(showDock = show) } },
+                                )
+                                SettingsSwitchRow(
+                                    title = "Transparent Dock",
+                                    subtitle = "Hide the dock background pill for a clean floating look",
+                                    checked = config.transparentDock,
+                                    onCheckedChange = { trans -> viewModel.updateConfig { it.copy(transparentDock = trans) } },
+                                )
+                                SettingsSliderRow(
+                                    label = "Dock Icons",
+                                    value = config.dockColumns,
+                                    range = 3..7,
+                                    onValueChange = { cols -> viewModel.updateConfig { it.copy(dockColumns = cols) } },
+                                )
+                                SettingsSwitchRow(
+                                    title = "Show Dock Labels",
+                                    checked = config.showDockLabels,
+                                    onCheckedChange = { show -> viewModel.updateConfig { it.copy(showDockLabels = show) } },
+                                )
+                            }
+                        }
+                    }
+
+                    SettingsPage.DRAWER -> {
+                        item {
+                            SettingsGroupCard(title = "Drawer Layout & Style") {
+                                SettingsActionRow(
+                                    title = "Drawer View Style",
+                                    value = config.drawerViewMode.displayName,
+                                    onClick = { homeChoiceDialog = "drawerViewMode" },
+                                )
+                                HorizontalDivider()
+                                SettingsSliderRow(
+                                    label = "Drawer Columns",
+                                    value = config.drawerColumns,
+                                    range = 3..6,
+                                    onValueChange = { cols -> viewModel.updateConfig { it.copy(drawerColumns = cols) } },
+                                )
+                                SettingsPercentSliderRow(
+                                    label = "Drawer Icon Scale",
+                                    percent = config.drawerIconScalePercent,
+                                    onPercentChange = { pct -> viewModel.updateConfig { it.copy(drawerIconScalePercent = pct) } },
+                                )
+                                HorizontalDivider()
+                                SettingsActionRow(
+                                    title = "Scroll Direction",
+                                    value = config.drawerScrollDirection.displayName,
+                                    onClick = { homeChoiceDialog = "drawerScroll" },
+                                )
+                                HorizontalDivider()
+                                SettingsSwitchRow(
+                                    title = "Show Quick Launch Row",
+                                    subtitle = "Pin your most commonly used apps at the top of the drawer",
+                                    checked = config.showDrawerFrequentApps,
+                                    onCheckedChange = { show -> viewModel.updateConfig { it.copy(showDrawerFrequentApps = show) } },
+                                )
+                                SettingsSwitchRow(
+                                    title = "Show Search Bar",
+                                    subtitle = "Display app search box at top of App Drawer",
+                                    checked = config.showDrawerSearchBar,
+                                    onCheckedChange = { show -> viewModel.updateConfig { it.copy(showDrawerSearchBar = show) } },
+                                )
+                                SettingsSwitchRow(
+                                    title = "Show App Labels",
+                                    checked = config.showDrawerLabels,
+                                    onCheckedChange = { show -> viewModel.updateConfig { it.copy(showDrawerLabels = show) } },
+                                )
+                            }
+                        }
+                        item {
+                            SettingsGroupCard(title = "Hidden Apps") {
+                                Text(
+                                    text = "Long-press any app in the App Drawer to hide it. Manage hidden apps below.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                FilledTonalButton(
+                                    onClick = { showHiddenAppsDialog = true },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text("Manage Hidden Apps (${config.hiddenAppKeys.size})")
+                                }
+                            }
+                        }
+                    }
+
+                    SettingsPage.FOCUS -> {
+                        item {
+                            SettingsGroupCard(title = "Focus Mode") {
+                                SettingsSwitchRow(
+                                    title = "Enable Focus Mode",
+                                    subtitle = "Pause distracting apps & switch to a calmer launcher",
+                                    checked = config.focusModeEnabled,
+                                    onCheckedChange = { on -> viewModel.toggleFocusMode(on) },
+                                )
+                                HorizontalDivider()
+                                SettingsSwitchRow(
+                                    title = "Hide Notification Badges",
+                                    subtitle = "Silence dots and counts while Focus Mode is active",
+                                    checked = config.focusModeHideBadges,
+                                    onCheckedChange = { hide -> viewModel.updateConfig { it.copy(focusModeHideBadges = hide) } },
+                                )
+                                SettingsSwitchRow(
+                                    title = "Minimal Text App Drawer",
+                                    subtitle = "Automatically switch the App Drawer to a text-only list during Focus Mode",
+                                    checked = config.focusModeMinimalDrawer,
+                                    onCheckedChange = { min -> viewModel.updateConfig { it.copy(focusModeMinimalDrawer = min) } },
+                                )
+                                FilledTonalButton(
+                                    onClick = { showFocusAppsDialog = true },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text("Distracting Apps to Pause (${config.focusBlockedAppKeys.size})")
+                                }
+                            }
+                        }
+                        item {
+                            SettingsGroupCard(title = "Digital Wellbeing") {
+                                Text(
+                                    text = "Configure app timers, bedtime schedules, and screen-time limits using Android's built-in Digital Wellbeing.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                OutlinedButton(
+                                    onClick = { viewModel.appRepository.openDigitalWellbeing() },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text("Open Android Digital Wellbeing")
+                                }
+                            }
+                        }
+                    }
+
+                    SettingsPage.PROFILES -> {
+                        item {
+                            SettingsGroupCard(title = "Android Work Profile") {
+                                if (workState.hasWorkProfile) {
+                                    SettingsSwitchRow(
+                                        title = "Work Profile Active",
+                                        subtitle = if (workState.isWorkProfilePaused) {
+                                            "Work apps are paused via Android quiet mode"
+                                        } else {
+                                            "Work apps & notifications are active"
+                                        },
+                                        checked = !workState.isWorkProfilePaused,
+                                        onCheckedChange = { active -> viewModel.toggleWorkProfile(explicitPause = !active) },
+                                    )
+                                } else {
+                                    Text(
+                                        text = "No Android Work Profile is configured on this device yet. Once added in Android Settings, Horizon automatically adds a Work tab in the App Drawer and a quick pause/resume toggle.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = { viewModel.appRepository.openSystemWorkProfileSettings() },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text("Open Android Work Profile Settings")
+                                }
+                            }
+                        }
+                    }
+
+                    SettingsPage.GESTURES -> {
+                        item {
+                            SettingsGroupCard(title = "Home Screen Gestures") {
+                                SettingsActionRow(
+                                    title = "Swipe Up",
+                                    value = config.swipeUpAction.displayName,
+                                    onClick = { gestureDialogSlot = "swipeUp" },
+                                )
+                                HorizontalDivider()
+                                SettingsActionRow(
+                                    title = "Swipe Down",
+                                    value = config.swipeDownAction.displayName,
+                                    onClick = { gestureDialogSlot = "swipeDown" },
+                                )
+                                HorizontalDivider()
+                                SettingsActionRow(
+                                    title = "Double Tap",
+                                    value = config.doubleTapAction.displayName,
+                                    onClick = { gestureDialogSlot = "doubleTap" },
+                                )
+                                HorizontalDivider()
+                                SettingsSwitchRow(
+                                    title = "Face-Down Auto-Lock",
+                                    subtitle = "Lock screen automatically when placing phone face-down (uses local sensors + Gesture Service)",
+                                    checked = config.faceDownAutoLock,
+                                    onCheckedChange = { on -> viewModel.updateConfig { it.copy(faceDownAutoLock = on) } },
+                                )
+                            }
+                        }
+                        item {
+                            SettingsGroupCard(title = "Icon Swipes & System Service") {
+                                Text(
+                                    text = "Hold and release any Home or Dock icon to assign an Icon Swipe-Up action. Double-tap lock and swipe-down notifications use Horizon's local-only Gesture Service.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                FilledTonalButton(
+                                    onClick = onOpenAccessibilitySettings,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        if (a11yGranted) "Horizon Gesture Service Enabled"
+                                        else "Enable Horizon Gesture Service"
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    SettingsPage.BADGES -> {
+                        item {
+                            SettingsGroupCard(title = "Badge Style") {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    BadgeStyle.entries.forEach { style ->
+                                        val selected = config.badgeStyle == style
+                                        if (selected) {
+                                            FilledTonalButton(
+                                                onClick = {},
+                                                modifier = Modifier.weight(1f),
+                                            ) { Text(style.displayName, maxLines = 1) }
+                                        } else {
+                                            OutlinedButton(
+                                                onClick = { viewModel.updateConfig { it.copy(badgeStyle = style) } },
+                                                modifier = Modifier.weight(1f),
+                                            ) { Text(style.displayName, maxLines = 1) }
+                                        }
+                                    }
+                                }
+                                FilledTonalButton(
+                                    onClick = onOpenNotificationAccessSettings,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        if (notifGranted) "Notification Access Granted"
+                                        else "Grant Notification Access"
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    SettingsPage.BACKUP -> {
+                        item {
+                            SettingsGroupCard(title = "Local JSON Backup") {
+                                Text(
+                                    text = "Save your entire layout, folders, dock, hidden apps, and gesture bindings to a local JSON file.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilledTonalButton(
+                                        onClick = onExportBackup,
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        Icon(Icons.Default.Backup, contentDescription = null)
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Export")
+                                    }
+                                    OutlinedButton(
+                                        onClick = onImportBackup,
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        Icon(Icons.Default.Restore, contentDescription = null)
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Restore")
+                                    }
+                                }
+                            }
+                        }
+                        item {
+                            SettingsGroupCard(title = "Reset") {
+                                Text(
+                                    text = "Restore Horizon Phone Launcher to its default home grid, dock, and gesture configuration.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                OutlinedButton(
+                                    onClick = { showResetConfirm = true },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text("Reset Layout to Defaults", color = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                        }
+                    }
+
+                    SettingsPage.ABOUT -> Unit
+                }
+            }
+        }
+    } else {
+        // Main Horizon Settings Hub with Search + Bottom Navigation (Settings | Appearance)
+        Scaffold(
+            modifier = modifier.fillMaxSize(),
+            bottomBar = {
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                ) {
+                    NavigationBarItem(
+                        selected = selectedBottomTab == 0,
+                        onClick = { selectedBottomTab = 0 },
+                        icon = { Icon(Icons.Default.Tune, contentDescription = null) },
+                        label = { Text("Settings") },
+                    )
+                    NavigationBarItem(
+                        selected = selectedBottomTab == 1,
+                        onClick = { selectedBottomTab = 1 },
+                        icon = { Icon(Icons.Default.Palette, contentDescription = null) },
+                        label = { Text("Appearance") },
+                    )
+                }
+            },
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .statusBarsPadding(),
+            ) {
+                // Unique Horizon Header with aurora accent pill & back button
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onClose) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Home")
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = "Horizon",
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(Color(0xFF2DD4BF), Color(0xFF38BDF8), Color(0xFFF472B6))
+                                        )
+                                    )
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    text = "BETA",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF090D1C),
+                                )
+                            }
+                        }
+                        Text(
+                            text = if (selectedBottomTab == 0) "Phone Launcher Settings" else "Visuals & Layout Style",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    FilledTonalButton(
+                        onClick = onOpenDefaultHomeSettings,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Icon(Icons.Default.Home, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Default", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+
+                if (selectedBottomTab == 0) {
+                    // Instant Settings Search Bar
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text("Search settings...") },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(Icons.Default.Close, contentDescription = "Clear")
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(28.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            unfocusedBorderColor = Color.Transparent,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                    )
+
+                    val filteredCategories = remember(searchQuery) {
+                        val q = searchQuery.trim()
+                        if (q.isEmpty()) SettingsPage.entries
+                        else SettingsPage.entries.filter {
+                            it.title.contains(q, ignoreCase = true) ||
+                                it.subtitle.contains(q, ignoreCase = true) ||
+                                it.keywords.contains(q, ignoreCase = true)
+                        }
+                    }
+
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        // Compact privacy strip when not searching
+                        if (searchQuery.isBlank()) {
+                            item {
+                                Surface(
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Security,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Text(
+                                            text = "100% Free • Offline • Zero Trackers • No Paywalls",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        items(filteredCategories, key = { it.name }) { category ->
+                            SettingsCategoryTile(
+                                title = category.title,
+                                subtitle = category.subtitle,
+                                icon = category.icon,
+                                onClick = { activeSubPage = category },
+                            )
+                        }
+                    }
+                } else {
+                    // Unique Horizon "Appearance" Tab
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        // Live Horizon Appearance Preview Card
+                        item {
+                            HorizonStylePreviewCard(
+                                searchBarPlacement = config.searchBarPlacement,
+                                pageIndicatorStyle = config.pageIndicatorStyle,
+                                showDock = config.showDock,
+                                transparentDock = config.transparentDock,
+                                iconSize = config.iconSize,
+                            )
+                        }
+
+                        // Theme Mode & Home Layout Style
+                        item {
+                            SettingsGroupCard(title = "Theme & Layout Style") {
+                                SettingsActionRow(
+                                    title = "Home Layout Mode",
+                                    value = config.homeLayoutMode.displayName,
+                                    onClick = { homeChoiceDialog = "homeLayoutMode" },
+                                )
+                                HorizontalDivider()
+                                SettingsActionRow(
+                                    title = "App Theme",
+                                    value = config.themeMode.displayName,
+                                    onClick = { homeChoiceDialog = "themeMode" },
+                                )
+                                Text(
+                                    text = "Choose Classic Grid or Minimal List, and System, Light, Dark, or pure OLED Black.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+
+                        item {
+                            SettingsGroupCard(title = "Icon Shape, Scaling & Labels") {
+                                SettingsActionRow(
+                                    title = "Adaptive Icon Shape",
+                                    value = config.iconShape.displayName,
+                                    onClick = { homeChoiceDialog = "iconShape" },
+                                )
+                                HorizontalDivider()
+                                SettingsPercentSliderRow(
+                                    label = "Home & Dock Icon Scale",
+                                    percent = config.homeIconScalePercent,
+                                    onPercentChange = { pct -> viewModel.updateConfig { it.copy(homeIconScalePercent = pct) } },
+                                )
+                                SettingsPercentSliderRow(
+                                    label = "App Drawer Icon Scale",
+                                    percent = config.drawerIconScalePercent,
+                                    onPercentChange = { pct -> viewModel.updateConfig { it.copy(drawerIconScalePercent = pct) } },
+                                )
+                                HorizontalDivider()
+                                SettingsSwitchRow(
+                                    title = "Home Screen Labels",
+                                    checked = config.showHomeLabels,
+                                    onCheckedChange = { show -> viewModel.updateConfig { it.copy(showHomeLabels = show) } },
+                                )
+                                SettingsSwitchRow(
+                                    title = "Dock Labels",
+                                    checked = config.showDockLabels,
+                                    onCheckedChange = { show -> viewModel.updateConfig { it.copy(showDockLabels = show) } },
+                                )
+                                SettingsSwitchRow(
+                                    title = "App Drawer Labels",
+                                    checked = config.showDrawerLabels,
+                                    onCheckedChange = { show -> viewModel.updateConfig { it.copy(showDrawerLabels = show) } },
+                                )
+                            }
+                        }
+
+                        item {
+                            SettingsGroupCard(title = "Surfaces, Dimming & Status Bar") {
+                                SettingsRangeSliderRow(
+                                    label = "Wallpaper Dimming",
+                                    value = config.wallpaperDimPercent,
+                                    range = 0..65,
+                                    step = 5,
+                                    suffix = "%",
+                                    onValueChange = { pct -> viewModel.updateConfig { it.copy(wallpaperDimPercent = pct) } },
+                                )
+                                HorizontalDivider()
+                                SettingsActionRow(
+                                    title = "Status Bar & Nav Icons",
+                                    value = config.statusBarIconMode.displayName,
+                                    onClick = { homeChoiceDialog = "statusBarMode" },
+                                )
+                                HorizontalDivider()
+                                SettingsActionRow(
+                                    title = "App Drawer Background",
+                                    value = config.drawerBgTint.displayName,
+                                    onClick = { homeChoiceDialog = "drawerBgTint" },
+                                )
+                                SettingsRangeSliderRow(
+                                    label = "App Drawer Opacity",
+                                    value = config.drawerBgOpacityPercent,
+                                    range = 45..100,
+                                    step = 5,
+                                    suffix = "%",
+                                    onValueChange = { pct -> viewModel.updateConfig { it.copy(drawerBgOpacityPercent = pct) } },
+                                )
+                                HorizontalDivider()
+                                SettingsActionRow(
+                                    title = "Dock Background Tint",
+                                    value = config.dockBgTint.displayName,
+                                    onClick = { homeChoiceDialog = "dockBgTint" },
+                                )
+                                HorizontalDivider()
+                                SettingsActionRow(
+                                    title = "Folder Background Tint",
+                                    value = config.folderBgTint.displayName,
+                                    onClick = { homeChoiceDialog = "folderBgTint" },
+                                )
+                            }
+                        }
+
+                        item {
+                            SettingsGroupCard(title = "Home Chrome & Indicators") {
+                                SettingsActionRow(
+                                    title = "Search Bar Placement",
+                                    value = config.searchBarPlacement.displayName,
+                                    onClick = { homeChoiceDialog = "searchPlacement" },
+                                )
+                                HorizontalDivider()
+                                SettingsActionRow(
+                                    title = "Page Indicator Style",
+                                    value = config.pageIndicatorStyle.displayName,
+                                    onClick = { homeChoiceDialog = "pageIndicator" },
+                                )
+                                HorizontalDivider()
+                                SettingsActionRow(
+                                    title = "Widget Corners",
+                                    value = config.widgetCornerStyle.displayName,
+                                    onClick = { homeChoiceDialog = "widgetCorners" },
+                                )
+                                HorizontalDivider()
+                                SettingsSwitchRow(
+                                    title = "Transparent Dock",
+                                    subtitle = "Hide dock background pill",
+                                    checked = config.transparentDock,
+                                    onCheckedChange = { trans -> viewModel.updateConfig { it.copy(transparentDock = trans) } },
+                                )
+                                HorizontalDivider()
+                                SettingsSwitchRow(
+                                    title = "App Drawer Search Bar",
+                                    subtitle = "Turn off to hide search in the app list",
+                                    checked = config.showDrawerSearchBar,
+                                    onCheckedChange = { show -> viewModel.updateConfig { it.copy(showDrawerSearchBar = show) } },
+                                )
+                                HorizontalDivider()
+                                SettingsSwitchRow(
+                                    title = "App Drawer Quick Launch",
+                                    subtitle = "Show frequently used apps at the top of the app list",
+                                    checked = config.showDrawerFrequentApps,
+                                    onCheckedChange = { show -> viewModel.updateConfig { it.copy(showDrawerFrequentApps = show) } },
+                                )
+                                HorizontalDivider()
+                                SettingsActionRow(
+                                    title = "Width Padding",
+                                    value = config.homeHorizontalPadding.displayName,
+                                    onClick = { homeChoiceDialog = "padH" },
+                                )
+                                HorizontalDivider()
+                                SettingsActionRow(
+                                    title = "Height Padding",
+                                    value = config.homeVerticalPadding.displayName,
+                                    onClick = { homeChoiceDialog = "padV" },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Home screen option picker dialog
+    homeChoiceDialog?.let { slot ->
+        AlertDialog(
+            onDismissRequest = { homeChoiceDialog = null },
+            title = {
+                Text(
+                    when (slot) {
+                        "padH" -> "Width Padding"
+                        "padV" -> "Height Padding"
+                        "searchPlacement" -> "Search Bar Placement"
+                        "drawerScroll" -> "Drawer Scroll Direction"
+                        "drawerViewMode" -> "Drawer View Style"
+                        "themeMode" -> "Theme Mode"
+                        "homeLayoutMode" -> "Home Layout Mode"
+                        "widgetCorners" -> "Widget Corners"
+                        "iconShape" -> "Adaptive Icon Shape"
+                        "statusBarMode" -> "Status Bar & Nav Icons"
+                        "drawerBgTint" -> "App Drawer Background"
+                        "dockBgTint" -> "Dock Background Tint"
+                        "folderBgTint" -> "Folder Background Tint"
+                        else -> "Page Indicator Style"
+                    }
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    when (slot) {
+                        "padH" -> PaddingOption.entries.forEach { opt ->
+                            FilledTonalButton(
+                                onClick = {
+                                    viewModel.updateConfig { it.copy(homeHorizontalPadding = opt) }
+                                    homeChoiceDialog = null
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("${opt.displayName} (${opt.dp}dp)") }
+                        }
+                        "padV" -> PaddingOption.entries.forEach { opt ->
+                            FilledTonalButton(
+                                onClick = {
+                                    viewModel.updateConfig { it.copy(homeVerticalPadding = opt) }
+                                    homeChoiceDialog = null
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("${opt.displayName} (${opt.dp}dp)") }
+                        }
+                        "searchPlacement" -> SearchBarPlacement.entries.forEach { opt ->
+                            FilledTonalButton(
+                                onClick = {
+                                    viewModel.updateConfig {
+                                        it.copy(
+                                            searchBarPlacement = opt,
+                                            showHomeSearchBar = opt != SearchBarPlacement.NONE,
+                                        )
+                                    }
+                                    homeChoiceDialog = null
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text(opt.displayName) }
+                        }
+                        "drawerScroll" -> DrawerScrollDirection.entries.forEach { opt ->
+                            FilledTonalButton(
+                                onClick = {
+                                    viewModel.updateConfig { it.copy(drawerScrollDirection = opt) }
+                                    homeChoiceDialog = null
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text(opt.displayName) }
+                        }
+                        "drawerViewMode" -> DrawerViewMode.entries.forEach { opt ->
+                            FilledTonalButton(
+                                onClick = {
+                                    viewModel.updateConfig { it.copy(drawerViewMode = opt) }
+                                    homeChoiceDialog = null
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text(opt.displayName) }
+                        }
+                        "themeMode" -> ThemeMode.entries.forEach { opt ->
+                            FilledTonalButton(
+                                onClick = {
+                                    viewModel.updateConfig { it.copy(themeMode = opt) }
+                                    homeChoiceDialog = null
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text(opt.displayName) }
+                        }
+                        "homeLayoutMode" -> HomeLayoutMode.entries.forEach { opt ->
+                            FilledTonalButton(
+                                onClick = {
+                                    viewModel.updateConfig { it.copy(homeLayoutMode = opt) }
+                                    homeChoiceDialog = null
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text(opt.displayName) }
+                        }
+                        "widgetCorners" -> WidgetCornerStyle.entries.forEach { opt ->
+                            FilledTonalButton(
+                                onClick = {
+                                    viewModel.updateConfig { it.copy(widgetCornerStyle = opt) }
+                                    homeChoiceDialog = null
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("${opt.displayName} (${opt.radiusDp}dp)") }
+                        }
+                        "iconShape" -> IconShapeStyle.entries.forEach { opt ->
+                            FilledTonalButton(
+                                onClick = {
+                                    viewModel.updateConfig { it.copy(iconShape = opt) }
+                                    homeChoiceDialog = null
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text(opt.displayName) }
+                        }
+                        "statusBarMode" -> StatusBarIconMode.entries.forEach { opt ->
+                            FilledTonalButton(
+                                onClick = {
+                                    viewModel.updateConfig { it.copy(statusBarIconMode = opt) }
+                                    homeChoiceDialog = null
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text(opt.displayName) }
+                        }
+                        "drawerBgTint" -> SurfaceTintOption.entries.forEach { opt ->
+                            FilledTonalButton(
+                                onClick = {
+                                    viewModel.updateConfig { it.copy(drawerBgTint = opt) }
+                                    homeChoiceDialog = null
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text(opt.displayName) }
+                        }
+                        "dockBgTint" -> SurfaceTintOption.entries.forEach { opt ->
+                            FilledTonalButton(
+                                onClick = {
+                                    viewModel.updateConfig { it.copy(dockBgTint = opt) }
+                                    homeChoiceDialog = null
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text(opt.displayName) }
+                        }
+                        "folderBgTint" -> SurfaceTintOption.entries.forEach { opt ->
+                            FilledTonalButton(
+                                onClick = {
+                                    viewModel.updateConfig { it.copy(folderBgTint = opt) }
+                                    homeChoiceDialog = null
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text(opt.displayName) }
+                        }
+                        else -> PageIndicatorStyle.entries.forEach { opt ->
+                            FilledTonalButton(
+                                onClick = {
+                                    viewModel.updateConfig { it.copy(pageIndicatorStyle = opt) }
+                                    homeChoiceDialog = null
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text(opt.displayName) }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { homeChoiceDialog = null }) { Text("Cancel") }
+            },
+        )
+    }
+
+    // Gesture Action Picker (with Launch Any App option)
+    gestureDialogSlot?.let { slot ->
+        var pickingApp by remember { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { gestureDialogSlot = null },
+            title = {
+                Text(
+                    if (pickingApp) {
+                        "Choose App to Launch"
+                    } else when (slot) {
+                        "swipeUp" -> "Swipe Up Action"
+                        "swipeDown" -> "Swipe Down Action"
+                        else -> "Double Tap Action"
+                    }
+                )
+            },
+            text = {
+                if (pickingApp) {
+                    LazyColumn(modifier = Modifier.height(300.dp)) {
+                        items(allApps, key = { it.key }) { app ->
+                            TextButton(
+                                onClick = {
+                                    val action = GestureAction.LaunchApp(app.key, app.label)
+                                    viewModel.updateConfig { cfg ->
+                                        when (slot) {
+                                            "swipeUp" -> cfg.copy(swipeUpAction = action)
+                                            "swipeDown" -> cfg.copy(swipeDownAction = action)
+                                            else -> cfg.copy(doubleTapAction = action)
+                                        }
+                                    }
+                                    gestureDialogSlot = null
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(app.label, modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(
+                            onClick = { pickingApp = true },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Launch an App...") }
+                        GestureAction.standardOptions.forEach { action ->
+                            FilledTonalButton(
+                                onClick = {
+                                    viewModel.updateConfig { cfg ->
+                                        when (slot) {
+                                            "swipeUp" -> cfg.copy(swipeUpAction = action)
+                                            "swipeDown" -> cfg.copy(swipeDownAction = action)
+                                            else -> cfg.copy(doubleTapAction = action)
+                                        }
+                                    }
+                                    gestureDialogSlot = null
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text(action.displayName) }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { gestureDialogSlot = null }) { Text("Cancel") }
+            },
+        )
+    }
+
+    // Focus Mode Distracting Apps Dialog
+    if (showFocusAppsDialog) {
+        AlertDialog(
+            onDismissRequest = { showFocusAppsDialog = false },
+            title = { Text("Distracting Apps") },
+            text = {
+                LazyColumn(modifier = Modifier.height(320.dp)) {
+                    items(allApps, key = { it.key }) { app ->
+                        val blocked = app.key in config.focusBlockedAppKeys
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { viewModel.toggleFocusBlockedApp(app.key) }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(
+                                checked = blocked,
+                                onCheckedChange = { viewModel.toggleFocusBlockedApp(app.key) },
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(app.label, modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showFocusAppsDialog = false }) { Text("Done") }
+            },
+        )
+    }
+
+    // Hidden Apps Dialog
+    if (showHiddenAppsDialog) {
+        val hiddenList = allApps.filter { it.key in config.hiddenAppKeys }
+        AlertDialog(
+            onDismissRequest = { showHiddenAppsDialog = false },
+            title = { Text("Hidden Apps") },
+            text = {
+                if (hiddenList.isEmpty()) {
+                    Text("No hidden apps. Long-press any app in the App Drawer to hide it.")
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        hiddenList.forEach { app ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(app.label, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { viewModel.toggleHiddenApp(app.key) }) {
+                                    Text("Unhide")
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showHiddenAppsDialog = false }) { Text("Done") }
+            },
+        )
+    }
+
+    // Reset confirm dialog
+    if (showResetConfirm) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirm = false },
+            title = { Text("Reset Horizon Phone Launcher?") },
+            text = { Text("This will restore the default home grid, dock, and gesture settings.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.resetToDefaults()
+                        showResetConfirm = false
+                    },
+                ) { Text("Reset", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirm = false }) { Text("Cancel") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun SettingsCategoryTile(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = 1.dp,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun HorizonStylePreviewCard(
+    searchBarPlacement: SearchBarPlacement,
+    pageIndicatorStyle: PageIndicatorStyle,
+    showDock: Boolean,
+    transparentDock: Boolean,
+    iconSize: IconSizeOption,
+) {
+    val dotSize = when (iconSize) {
+        IconSizeOption.SMALL -> 18.dp
+        IconSizeOption.MEDIUM -> 22.dp
+        IconSizeOption.LARGE -> 26.dp
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(176.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(Color(0xFF231942), Color(0xFF0F172A), Color(0xFF042F2E))
+                )
+            )
+            .padding(14.dp),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.SpaceBetween,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (searchBarPlacement == SearchBarPlacement.TOP) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.75f)
+                        .height(18.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(Color.White.copy(alpha = 0.2f)),
+                )
+            } else {
+                Spacer(Modifier.height(6.dp))
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                listOf(Color(0xFF2DD4BF), Color(0xFF38BDF8), Color(0xFFA855F7), Color(0xFFF472B6)).forEach { tint ->
+                    Box(
+                        modifier = Modifier
+                            .size(dotSize)
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(tint.copy(alpha = 0.9f)),
+                    )
+                }
+            }
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (pageIndicatorStyle != PageIndicatorStyle.NONE) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = if (pageIndicatorStyle == PageIndicatorStyle.DASHES) 16.dp else 6.dp, height = 5.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF38BDF8)),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(5.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.4f)),
+                        )
+                    }
+                }
+                if (searchBarPlacement == SearchBarPlacement.ABOVE_DOCK) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.75f)
+                            .height(14.dp)
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(Color.White.copy(alpha = 0.22f)),
+                    )
+                }
+                if (showDock) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.86f)
+                            .height(28.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (transparentDock) Color.Transparent else Color.White.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            repeat(4) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(14.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.72f)),
+                                )
+                            }
+                        }
+                    }
+                }
+                if (searchBarPlacement == SearchBarPlacement.BELOW_DOCK) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.75f)
+                            .height(14.dp)
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(Color.White.copy(alpha = 0.22f)),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsGroupCard(
+    title: String,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SettingsSwitchRow(
+    title: String,
+    subtitle: String? = null,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            if (subtitle != null) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun SettingsRangeSliderRow(
+    label: String,
+    value: Int,
+    range: IntRange,
+    step: Int = 5,
+    suffix: String = "",
+    onValueChange: (Int) -> Unit,
+) {
+    Column {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(label, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                text = "$value$suffix",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Slider(
+            value = value.coerceIn(range.first, range.last).toFloat(),
+            onValueChange = { raw ->
+                val snapped = ((raw / step).roundToInt() * step).coerceIn(range.first, range.last)
+                onValueChange(snapped)
+            },
+            valueRange = range.first.toFloat()..range.last.toFloat(),
+            steps = ((range.last - range.first) / step - 1).coerceAtLeast(0),
+        )
+    }
+}
+
+@Composable
+private fun SettingsPercentSliderRow(
+    label: String,
+    percent: Int,
+    onPercentChange: (Int) -> Unit,
+) {
+    Column {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(label, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                text = "$percent%",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Slider(
+            value = percent.coerceIn(70, 125).toFloat(),
+            onValueChange = { raw ->
+                val snapped = ((raw / 5f).roundToInt() * 5).coerceIn(70, 125)
+                onPercentChange(snapped)
+            },
+            valueRange = 70f..125f,
+            steps = 10,
+        )
+    }
+}
+
+@Composable
+private fun SettingsSliderRow(
+    label: String,
+    value: Int,
+    range: IntRange,
+    onValueChange: (Int) -> Unit,
+) {
+    Column {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(label, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                text = value.toString(),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Slider(
+            value = value.toFloat(),
+            onValueChange = { onValueChange(it.roundToInt()) },
+            valueRange = range.first.toFloat()..range.last.toFloat(),
+            steps = (range.last - range.first - 1).coerceAtLeast(0),
+        )
+    }
+}
+
+@Composable
+private fun SettingsActionRow(
+    title: String,
+    value: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(title, style = MaterialTheme.typography.bodyLarge)
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AboutScreen(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val versionName = remember {
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.0-beta"
+        }.getOrDefault("1.0-beta")
+    }
+    val appIconBitmap = remember {
+        runCatching {
+            val drawable: Drawable = context.packageManager.getApplicationIcon(context.packageName)
+            val size = 256
+            val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            drawable.setBounds(0, 0, size, size)
+            drawable.draw(canvas)
+            bmp.asImageBitmap()
+        }.getOrNull()
+    }
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        topBar = {
+            TopAppBar(
+                title = { Text("About") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+            )
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .navigationBarsPadding()
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Spacer(modifier = Modifier.height(16.dp))
+
+            if (appIconBitmap != null) {
+                Image(
+                    bitmap = appIconBitmap,
+                    contentDescription = "Horizon Phone Launcher Logo",
+                    modifier = Modifier
+                        .size(104.dp)
+                        .clip(RoundedCornerShape(26.dp)),
+                )
+            }
+
+            Text(
+                text = "Horizon Phone Launcher",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+            )
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "Version $versionName",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(Color(0xFF2DD4BF), Color(0xFF38BDF8), Color(0xFFF472B6))
+                            )
+                        )
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                ) {
+                    Text(
+                        text = "BETA",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF090D1C),
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Security,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = "Private by Design",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    Text(
+                        text = "Horizon Phone Launcher is currently in active Beta development. It is built to give you deep customization with zero paywalls, zero analytics, and no internet permission.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = "Release Channel",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = "Beta Preview • Local Backup Supported",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        text = "Tip: Use Settings → Backup & Reset to save your layout anytime before testing new updates.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}

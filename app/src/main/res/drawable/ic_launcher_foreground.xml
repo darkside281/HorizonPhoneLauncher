@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Subtle rising horizon sun orb peeking behind the mountain valley -->
+    <path android:pathData="M45,56 A9,9 0 1,0 63,56 A9,9 0 1,0 45,56 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="54"
+                android:centerY="56"
+                android:gradientRadius="9"
+                android:type="radial">
+                <item android:offset="0.0" android:color="#E6FDE68A" />
+                <item android:offset="0.6" android:color="#B3F472B6" />
+                <item android:offset="1.0" android:color="#00A855F7" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Secondary echo aurora ribbon (teal -> sky -> rose-violet phone twist) -->
+    <path
+        android:pathData="M18,72 Q42,38 62,56 T92,46"
+        android:strokeWidth="3.2"
+        android:strokeAlpha="0.52"
+        android:strokeLineCap="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="18"
+                android:startY="72"
+                android:endX="92"
+                android:endY="46"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FF2DD4BF" />
+                <item android:offset="0.5" android:color="#FF60A5FA" />
+                <item android:offset="1.0" android:color="#FFF472B6" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Primary aurora ribbon -->
+    <path
+        android:pathData="M14,66 Q38,24 58,46 T94,35"
+        android:strokeWidth="6.6"
+        android:strokeAlpha="0.96"
+        android:strokeLineCap="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="14"
+                android:startY="66"
+                android:endX="94"
+                android:endY="35"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FF2DD4BF" />
+                <item android:offset="0.5" android:color="#FF38BDF8" />
+                <item android:offset="1.0" android:color="#FFF472B6" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Iconic Horizon twin mountain silhouette -->
+    <path
+        android:pathData="M0,84 L34,55 L56,72 L78,50 L108,78 L108,108 L0,108 Z"
+        android:fillColor="#FF090D1C" />
+    <path
+        android:pathData="M34,55 L46,64 L28,77 Z"
+        android:fillColor="#B81E293B" />
+    <path
+        android:pathData="M78,50 L89,61 L71,73 Z"
+        android:fillColor="#B81E293B" />
+
+    <!-- Glowing horizon rim line -->
+    <path
+        android:pathData="M24,78 L84,78"
+        android:strokeWidth="1.6"
+        android:strokeAlpha="0.6"
+        android:strokeLineCap="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="24"
+                android:startY="78"
+                android:endX="84"
+                android:endY="78"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#002DD4BF" />
+                <item android:offset="0.5" android:color="#FF5EEAD4" />
+                <item android:offset="1.0" android:color="#00F472B6" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Subtle phone dock indicator (4 minimal app dots) below the horizon line -->
+    <path android:pathData="M38,85 A2.2,2.2 0 1,0 42.4,85 A2.2,2.2 0 1,0 38,85 Z" android:fillColor="#CC2DD4BF" />
+    <path android:pathData="M47,85 A2.2,2.2 0 1,0 51.4,85 A2.2,2.2 0 1,0 47,85 Z" android:fillColor="#CC38BDF8" />
+    <path android:pathData="M56.6,85 A2.2,2.2 0 1,0 61,85 A2.2,2.2 0 1,0 56.6,85 Z" android:fillColor="#CCA855F7" />
+    <path android:pathData="M65.6,85 A2.2,2.2 0 1,0 70,85 A2.2,2.2 0 1,0 65.6,85 Z" android:fillColor="#CCF472B6" />
+</vector>

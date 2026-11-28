@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Horizon Phone Launcher</string>
+    <string name="notification_listener_label">Horizon Phone Launcher Badges</string>
+    <string name="accessibility_service_label">Horizon Phone Launcher Gestures</string>
+    <string name="accessibility_service_description">Optional local-only service used strictly for Horizon Phone Launcher gestures such as double-tap to lock screen and swipe-down to expand notifications. No screen content is ever read or transmitted.</string>
+</resources>

@@ -1,0 +1,937 @@
+package com.clearhome.launcher.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.clearhome.launcher.data.AppRepository
+import com.clearhome.launcher.data.ConfigStore
+import com.clearhome.launcher.model.AppEntry
+import com.clearhome.launcher.model.DockItem
+import com.clearhome.launcher.model.GestureAction
+import com.clearhome.launcher.model.HomeItem
+import com.clearhome.launcher.model.LauncherConfig
+import com.clearhome.launcher.model.WorkProfileState
+import com.clearhome.launcher.service.ClearHomeAccessibilityService
+import com.clearhome.launcher.service.ClearHomeNotificationListener
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+class LauncherViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val configStore = ConfigStore(application)
+    val appRepository = AppRepository(application, viewModelScope)
+
+    private val _config = MutableStateFlow(configStore.load())
+    val config: StateFlow<LauncherConfig> = _config.asStateFlow()
+
+    val allApps: StateFlow<List<AppEntry>> = appRepository.apps
+    val workProfileState: StateFlow<WorkProfileState> = appRepository.workProfileState
+    val badgeCounts: StateFlow<Map<String, Int>> = ClearHomeNotificationListener.badgeCounts
+
+    val appsByKey: StateFlow<Map<String, AppEntry>> = allApps
+        .map { list -> list.associateBy { it.key } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    val visibleApps: StateFlow<List<AppEntry>> = combine(allApps, config) { apps, cfg ->
+        apps.filterNot { app ->
+            app.key in cfg.hiddenAppKeys || (cfg.focusModeEnabled && app.key in cfg.focusBlockedAppKeys)
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private val _isDrawerOpen = MutableStateFlow(false)
+    val isDrawerOpen: StateFlow<Boolean> = _isDrawerOpen.asStateFlow()
+
+    private val _drawerAutoFocusSearch = MutableStateFlow(false)
+    val drawerAutoFocusSearch: StateFlow<Boolean> = _drawerAutoFocusSearch.asStateFlow()
+
+    private val _isSettingsOpen = MutableStateFlow(false)
+    val isSettingsOpen: StateFlow<Boolean> = _isSettingsOpen.asStateFlow()
+
+    private val _openFolderId = MutableStateFlow<String?>(null)
+    val openFolderId: StateFlow<String?> = _openFolderId.asStateFlow()
+
+    private val _currentPage = MutableStateFlow(0)
+    val currentPage: StateFlow<Int> = _currentPage.asStateFlow()
+
+    private val _snackbarMessages = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val snackbarMessages: SharedFlow<String> = _snackbarMessages.asSharedFlow()
+
+    init {
+        appRepository.start()
+        viewModelScope.launch {
+            allApps.collect { apps ->
+                if (apps.isNotEmpty() && !_config.value.isInitialized) {
+                    seedInitialLayout(apps)
+                }
+            }
+        }
+        viewModelScope.launch {
+            appRepository.newlyInstalledApps.collect { newApp ->
+                if (_config.value.addNewAppsToHome) {
+                    val alreadyOnHome = _config.value.homeItems.any {
+                        it is HomeItem.AppShortcut && it.appKey == newApp.key
+                    }
+                    if (!alreadyOnHome) {
+                        addAppToHome(newApp.key, preferredPage = 0)
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        appRepository.stop()
+    }
+
+    private fun seedInitialLayout(apps: List<AppEntry>) {
+        val personalApps = apps.filter { !it.isWorkProfile }
+        val preferredDockMatchers = listOf("dialer", "phone", "messaging", "messages", "chrome", "browser", "camera", "settings")
+        val dockSelected = mutableListOf<AppEntry>()
+        for (matcher in preferredDockMatchers) {
+            if (dockSelected.size >= _config.value.dockColumns) break
+            val match = personalApps.firstOrNull { app ->
+                app !in dockSelected && (
+                    app.packageName.contains(matcher, ignoreCase = true) ||
+                        app.label.contains(matcher, ignoreCase = true)
+                    )
+            }
+            if (match != null) dockSelected.add(match)
+        }
+        // Fill remaining dock slots if fewer than 4 matched
+        if (dockSelected.size < 4) {
+            for (app in personalApps) {
+                if (dockSelected.size >= _config.value.dockColumns.coerceAtMost(4)) break
+                if (app !in dockSelected) dockSelected.add(app)
+            }
+        }
+
+        val dockItems = dockSelected.mapIndexed { idx, app ->
+            DockItem.DockApp(
+                id = UUID.randomUUID().toString(),
+                position = idx,
+                appKey = app.key,
+            )
+        }
+
+        // Seed a couple of starter icons on Page 0 bottom row
+        val starterApps = personalApps.filter { it !in dockSelected }.take(4)
+        val homeItems = starterApps.mapIndexed { idx, app ->
+            HomeItem.AppShortcut(
+                id = UUID.randomUUID().toString(),
+                page = 0,
+                col = idx % _config.value.homeColumns,
+                row = (_config.value.homeRows - 1).coerceAtLeast(0),
+                appKey = app.key,
+            )
+        }
+
+        updateConfig {
+            it.copy(
+                dockItems = dockItems,
+                homeItems = homeItems,
+                isInitialized = true,
+            )
+        }
+    }
+
+    fun updateConfig(transform: (LauncherConfig) -> LauncherConfig) {
+        val updated = transform(_config.value)
+        _config.value = updated
+        configStore.save(updated)
+    }
+
+    fun setCurrentPage(page: Int) {
+        _currentPage.value = page.coerceIn(0, (_config.value.pageCount - 1).coerceAtLeast(0))
+    }
+
+    fun openDrawer(focusSearch: Boolean = false) {
+        _drawerAutoFocusSearch.value = focusSearch
+        _isDrawerOpen.value = true
+    }
+
+    fun closeDrawer() {
+        _isDrawerOpen.value = false
+        _drawerAutoFocusSearch.value = false
+    }
+
+    fun openSettings() {
+        _isDrawerOpen.value = false
+        _isSettingsOpen.value = true
+    }
+
+    fun closeSettings() {
+        _isSettingsOpen.value = false
+    }
+
+    fun openFolder(folderId: String?) {
+        _openFolderId.value = folderId
+    }
+
+    fun showMessage(message: String) {
+        _snackbarMessages.tryEmit(message)
+    }
+
+    fun launchApp(entry: AppEntry) {
+        if (entry.isWorkProfile && workProfileState.value.isWorkProfilePaused) {
+            showMessage("Work profile is paused. Turn on work apps to launch ${entry.label}.")
+            return
+        }
+        val launched = appRepository.launchApp(entry)
+        if (launched) {
+            updateConfig { cfg ->
+                val nextCounts = cfg.appLaunchCounts.toMutableMap()
+                nextCounts[entry.key] = (nextCounts[entry.key] ?: 0) + 1
+                cfg.copy(appLaunchCounts = nextCounts)
+            }
+        } else {
+            showMessage("Unable to launch ${entry.label}")
+        }
+    }
+
+    fun launchAppByKey(appKey: String) {
+        val entry = appsByKey.value[appKey]
+        if (entry != null) {
+            launchApp(entry)
+        } else {
+            showMessage("App is no longer installed")
+        }
+    }
+
+    fun executeGesture(action: GestureAction) {
+        when (action) {
+            GestureAction.None -> Unit
+            GestureAction.OpenAppDrawer -> openDrawer(focusSearch = false)
+            GestureAction.SearchApps -> openDrawer(focusSearch = true)
+            GestureAction.OpenSettings -> openSettings()
+            GestureAction.ToggleWorkProfile -> toggleWorkProfile()
+            GestureAction.ToggleFocusMode -> toggleFocusMode()
+            is GestureAction.LaunchApp -> launchAppByKey(action.appKey)
+            GestureAction.ExpandNotifications -> {
+                val ok = ClearHomeAccessibilityService.expandNotifications() ||
+                    appRepository.expandStatusBarLegacy()
+                if (!ok) {
+                    showMessage("Enable Horizon Gestures in Settings > Gestures to expand notifications")
+                }
+            }
+            GestureAction.LockScreen -> {
+                val ok = ClearHomeAccessibilityService.lockScreen()
+                if (!ok) {
+                    showMessage("Enable Horizon Gestures in Settings > Gestures for double-tap lock")
+                }
+            }
+        }
+    }
+
+    fun toggleFocusMode(explicitEnabled: Boolean? = null) {
+        val next = explicitEnabled ?: !_config.value.focusModeEnabled
+        updateConfig { it.copy(focusModeEnabled = next) }
+        showMessage(if (next) "Focus Mode enabled" else "Focus Mode turned off")
+    }
+
+    fun toggleFocusBlockedApp(appKey: String) {
+        updateConfig { cfg ->
+            val next = if (appKey in cfg.focusBlockedAppKeys) {
+                cfg.focusBlockedAppKeys - appKey
+            } else {
+                cfg.focusBlockedAppKeys + appKey
+            }
+            cfg.copy(focusBlockedAppKeys = next)
+        }
+    }
+
+    fun toggleWorkProfile(explicitPause: Boolean? = null) {
+        val state = workProfileState.value
+        if (!state.hasWorkProfile) {
+            showMessage("No Android Work Profile found. You can add one in system Settings.")
+            return
+        }
+        val targetPause = explicitPause ?: !state.isWorkProfilePaused
+        val result = appRepository.setWorkProfilePaused(targetPause)
+        result.onSuccess { changed ->
+            if (changed) {
+                showMessage(if (targetPause) "Work profile paused" else "Work profile turned on")
+            } else {
+                showMessage("Set Horizon Phone Launcher as your default Home app to toggle Work Profile directly")
+            }
+        }.onFailure { err ->
+            showMessage(err.message ?: "Could not toggle Work Profile")
+        }
+    }
+
+    fun addAppToHome(appKey: String, preferredPage: Int = _currentPage.value) {
+        val cfg = _config.value
+        val slot = findFirstFreeCell(cfg, preferredPage)
+        if (slot == null) {
+            showMessage("Home screen is full. Add a page or increase grid size in Settings.")
+            return
+        }
+        val (page, col, row) = slot
+        val item = HomeItem.AppShortcut(
+            id = UUID.randomUUID().toString(),
+            page = page,
+            col = col,
+            row = row,
+            appKey = appKey,
+        )
+        updateConfig { it.copy(homeItems = it.homeItems + item) }
+        val label = appsByKey.value[appKey]?.label ?: "App"
+        showMessage("Added $label to Home")
+    }
+
+    fun addAppToDock(appKey: String) {
+        val cfg = _config.value
+        val usedPositions = cfg.dockItems.map { it.position }.toSet()
+        val freePos = (0 until cfg.dockColumns).firstOrNull { it !in usedPositions }
+        if (freePos == null) {
+            showMessage("Dock is full (${cfg.dockColumns} slots). Remove a dock icon or increase dock columns.")
+            return
+        }
+        val item = DockItem.DockApp(
+            id = UUID.randomUUID().toString(),
+            position = freePos,
+            appKey = appKey,
+        )
+        updateConfig { it.copy(dockItems = it.dockItems + item) }
+        val label = appsByKey.value[appKey]?.label ?: "App"
+        showMessage("Pinned $label to Dock")
+    }
+
+    fun createFolderOnHome(name: String, appKeys: List<String>, preferredPage: Int = _currentPage.value) {
+        val cfg = _config.value
+        val slot = findFirstFreeCell(cfg, preferredPage)
+        if (slot == null) {
+            showMessage("No free space on Home screen for a new folder.")
+            return
+        }
+        val (page, col, row) = slot
+        val folder = HomeItem.FolderItem(
+            id = UUID.randomUUID().toString(),
+            page = page,
+            col = col,
+            row = row,
+            name = name.ifBlank { "Folder" },
+            appKeys = appKeys.distinct(),
+        )
+        updateConfig { it.copy(homeItems = it.homeItems + folder) }
+        showMessage("Created folder \"${folder.name}\"")
+    }
+
+    fun addAppToFolder(folderId: String, appKey: String) {
+        updateConfig { cfg ->
+            val updatedHome = cfg.homeItems.map { item ->
+                if (item is HomeItem.FolderItem && item.id == folderId) {
+                    item.copy(appKeys = (item.appKeys + appKey).distinct())
+                } else item
+            }
+            val updatedDock = cfg.dockItems.map { item ->
+                if (item is DockItem.DockFolder && item.id == folderId) {
+                    item.copy(appKeys = (item.appKeys + appKey).distinct())
+                } else item
+            }
+            cfg.copy(homeItems = updatedHome, dockItems = updatedDock)
+        }
+    }
+
+    fun moveAppOutOfFolderToCell(
+        folderId: String,
+        appKey: String,
+        targetPage: Int,
+        targetCol: Int,
+        targetRow: Int,
+    ) {
+        val cfg = _config.value
+        val updatedHome = cfg.homeItems.mapNotNull { item ->
+            if (item is HomeItem.FolderItem && item.id == folderId) {
+                val remaining = item.appKeys - appKey
+                if (remaining.isEmpty()) null else item.copy(appKeys = remaining)
+            } else item
+        }
+        val updatedDock = cfg.dockItems.mapNotNull { item ->
+            if (item is DockItem.DockFolder && item.id == folderId) {
+                val remaining = item.appKeys - appKey
+                if (remaining.isEmpty()) null else item.copy(appKeys = remaining)
+            } else item
+        }
+
+        val clampedCol = targetCol.coerceIn(0, (cfg.homeColumns - 1).coerceAtLeast(0))
+        val clampedRow = targetRow.coerceIn(0, (cfg.homeRows - 1).coerceAtLeast(0))
+        val tempCfg = cfg.copy(homeItems = updatedHome, dockItems = updatedDock)
+
+        val occupiedAtTarget = updatedHome.any { other ->
+            other.page == targetPage && cellsOverlap(
+                clampedCol, clampedRow, 1, 1,
+                other.col, other.row, other.colSpan, other.rowSpan,
+            )
+        }
+
+        val finalSlot = if (!occupiedAtTarget) {
+            Triple(targetPage, clampedCol, clampedRow)
+        } else {
+            findFirstFreeCell(tempCfg, targetPage)
+        }
+
+        val finalHome = if (finalSlot != null) {
+            val (p, c, r) = finalSlot
+            updatedHome + HomeItem.AppShortcut(
+                id = UUID.randomUUID().toString(),
+                page = p,
+                col = c,
+                row = r,
+                appKey = appKey,
+            )
+        } else updatedHome
+
+        updateConfig { tempCfg.copy(homeItems = finalHome) }
+        val label = appsByKey.value[appKey]?.label ?: "App"
+        if (finalSlot != null) {
+            showMessage("Placed $label on Home Screen")
+        } else {
+            showMessage("Removed $label from folder (Home Screen is full)")
+        }
+    }
+
+    fun moveAppOutOfFolderToHome(folderId: String, appKey: String) {
+        val cfg = _config.value
+        val sourceFolder = cfg.homeItems.filterIsInstance<HomeItem.FolderItem>().firstOrNull { it.id == folderId }
+        val preferredPage = sourceFolder?.page ?: _currentPage.value
+
+        // Remove from folder first (and dissolve empty home folders cleanly)
+        val updatedHome = cfg.homeItems.mapNotNull { item ->
+            if (item is HomeItem.FolderItem && item.id == folderId) {
+                val remaining = item.appKeys - appKey
+                if (remaining.isEmpty()) null else item.copy(appKeys = remaining)
+            } else item
+        }
+        val updatedDock = cfg.dockItems.mapNotNull { item ->
+            if (item is DockItem.DockFolder && item.id == folderId) {
+                val remaining = item.appKeys - appKey
+                if (remaining.isEmpty()) null else item.copy(appKeys = remaining)
+            } else item
+        }
+
+        val tempCfg = cfg.copy(homeItems = updatedHome, dockItems = updatedDock)
+        val slot = findFirstFreeCell(tempCfg, preferredPage)
+        val finalHome = if (slot != null) {
+            val (page, col, row) = slot
+            updatedHome + HomeItem.AppShortcut(
+                id = UUID.randomUUID().toString(),
+                page = page,
+                col = col,
+                row = row,
+                appKey = appKey,
+            )
+        } else updatedHome
+
+        updateConfig { tempCfg.copy(homeItems = finalHome) }
+        val label = appsByKey.value[appKey]?.label ?: "App"
+        if (slot != null) {
+            showMessage("Moved $label to Home Screen")
+        } else {
+            showMessage("Removed $label from folder (Home Screen is full)")
+        }
+    }
+
+    fun removeAppFromFolder(folderId: String, appKey: String) {
+        updateConfig { cfg ->
+            val updatedHome = cfg.homeItems.map { item ->
+                if (item is HomeItem.FolderItem && item.id == folderId) {
+                    item.copy(appKeys = item.appKeys - appKey)
+                } else item
+            }
+            val updatedDock = cfg.dockItems.map { item ->
+                if (item is DockItem.DockFolder && item.id == folderId) {
+                    item.copy(appKeys = item.appKeys - appKey)
+                } else item
+            }
+            cfg.copy(homeItems = updatedHome, dockItems = updatedDock)
+        }
+    }
+
+    fun renameFolder(folderId: String, newName: String) {
+        val clean = newName.trim().ifBlank { "Folder" }
+        updateConfig { cfg ->
+            cfg.copy(
+                homeItems = cfg.homeItems.map { item ->
+                    if (item is HomeItem.FolderItem && item.id == folderId) item.copy(name = clean) else item
+                },
+                dockItems = cfg.dockItems.map { item ->
+                    if (item is DockItem.DockFolder && item.id == folderId) item.copy(name = clean) else item
+                },
+            )
+        }
+    }
+
+    fun addWidgetToHome(
+        appWidgetId: Int,
+        providerComponent: String,
+        colSpan: Int,
+        rowSpan: Int,
+        preferredPage: Int = _currentPage.value,
+    ) {
+        val cfg = _config.value
+        val clampedCols = colSpan.coerceIn(1, cfg.homeColumns)
+        val clampedRows = rowSpan.coerceIn(1, cfg.homeRows)
+        val slot = findFreeArea(cfg, preferredPage, clampedCols, clampedRows)
+            ?: Triple(preferredPage, 0, 0)
+        val (page, col, row) = slot
+        val widget = HomeItem.WidgetItem(
+            id = UUID.randomUUID().toString(),
+            page = page,
+            col = col,
+            row = row,
+            colSpan = clampedCols,
+            rowSpan = clampedRows,
+            appWidgetId = appWidgetId,
+            providerComponent = providerComponent,
+        )
+        updateConfig { it.copy(homeItems = it.homeItems + widget) }
+        showMessage("Added widget to Home")
+    }
+
+    fun updateWidgetBounds(
+        widgetId: String,
+        newCol: Int,
+        newRow: Int,
+        newColSpan: Int,
+        newRowSpan: Int,
+    ) {
+        val cfg = _config.value
+        updateConfig { current ->
+            current.copy(
+                homeItems = current.homeItems.map { item ->
+                    if (item is HomeItem.WidgetItem && item.id == widgetId) {
+                        val cSpan = newColSpan.coerceIn(1, cfg.homeColumns)
+                        val rSpan = newRowSpan.coerceIn(1, cfg.homeRows)
+                        val col = newCol.coerceIn(0, (cfg.homeColumns - cSpan).coerceAtLeast(0))
+                        val row = newRow.coerceIn(0, (cfg.homeRows - rSpan).coerceAtLeast(0))
+                        item.copy(col = col, row = row, colSpan = cSpan, rowSpan = rSpan)
+                    } else item
+                }
+            )
+        }
+    }
+
+    fun setWidgetFrameStyle(widgetId: String, style: com.clearhome.launcher.model.WidgetFrameStyle) {
+        updateConfig { current ->
+            current.copy(
+                homeItems = current.homeItems.map { item ->
+                    if (item is HomeItem.WidgetItem && item.id == widgetId) {
+                        item.copy(frameStyle = style)
+                    } else item
+                }
+            )
+        }
+    }
+
+    fun resizeWidget(widgetId: String, newColSpan: Int, newRowSpan: Int) {
+        val cfg = _config.value
+        updateConfig { current ->
+            current.copy(
+                homeItems = current.homeItems.map { item ->
+                    if (item is HomeItem.WidgetItem && item.id == widgetId) {
+                        val cSpan = newColSpan.coerceIn(1, cfg.homeColumns)
+                        val rSpan = newRowSpan.coerceIn(1, cfg.homeRows)
+                        val maxCol = (cfg.homeColumns - cSpan).coerceAtLeast(0)
+                        val maxRow = (cfg.homeRows - rSpan).coerceAtLeast(0)
+                        item.copy(
+                            col = item.col.coerceAtMost(maxCol),
+                            row = item.row.coerceAtMost(maxRow),
+                            colSpan = cSpan,
+                            rowSpan = rSpan,
+                        )
+                    } else item
+                }
+            )
+        }
+    }
+
+    fun removeHomeItem(itemId: String): Int? {
+        val removed = _config.value.homeItems.firstOrNull { it.id == itemId }
+        updateConfig { it.copy(homeItems = it.homeItems.filterNot { item -> item.id == itemId }) }
+        if (_openFolderId.value == itemId) _openFolderId.value = null
+        return (removed as? HomeItem.WidgetItem)?.appWidgetId
+    }
+
+    fun moveDockItemToPosition(dockItemId: String, targetPos: Int) {
+        val cfg = _config.value
+        val clampedPos = targetPos.coerceIn(0, (cfg.dockColumns - 1).coerceAtLeast(0))
+        val item = cfg.dockItems.firstOrNull { it.id == dockItemId } ?: return
+        if (item.position == clampedPos) return
+        val existingAtTarget = cfg.dockItems.firstOrNull { it.position == clampedPos && it.id != dockItemId }
+        updateConfig { current ->
+            current.copy(
+                dockItems = current.dockItems.map { d ->
+                    when {
+                        d.id == item.id -> d.withPosition(clampedPos)
+                        existingAtTarget != null && d.id == existingAtTarget.id -> d.withPosition(item.position)
+                        else -> d
+                    }
+                }
+            )
+        }
+    }
+
+    fun moveHomeItemToDock(itemId: String, targetPos: Int) {
+        val cfg = _config.value
+        val clampedPos = targetPos.coerceIn(0, (cfg.dockColumns - 1).coerceAtLeast(0))
+        val homeItem = cfg.homeItems.firstOrNull { it.id == itemId } ?: return
+        val newDockItem: DockItem = when (homeItem) {
+            is HomeItem.AppShortcut -> DockItem.DockApp(
+                id = UUID.randomUUID().toString(),
+                position = clampedPos,
+                appKey = homeItem.appKey,
+                customLabel = homeItem.customLabel,
+                swipeUpAction = homeItem.swipeUpAction,
+            )
+            is HomeItem.FolderItem -> DockItem.DockFolder(
+                id = UUID.randomUUID().toString(),
+                position = clampedPos,
+                name = homeItem.name,
+                appKeys = homeItem.appKeys,
+                swipeUpAction = homeItem.swipeUpAction,
+            )
+            is HomeItem.WidgetItem -> return
+        }
+
+        val displacedDock = cfg.dockItems.firstOrNull { it.position == clampedPos }
+        val updatedDock = cfg.dockItems.filterNot { it.position == clampedPos } + newDockItem
+        var updatedHome = cfg.homeItems.filterNot { it.id == itemId }
+
+        // If another Dock icon was in that slot, swap it cleanly onto the Home item's old cell
+        if (displacedDock != null) {
+            val swappedHome: HomeItem = when (displacedDock) {
+                is DockItem.DockApp -> HomeItem.AppShortcut(
+                    id = UUID.randomUUID().toString(),
+                    page = homeItem.page,
+                    col = homeItem.col,
+                    row = homeItem.row,
+                    appKey = displacedDock.appKey,
+                    customLabel = displacedDock.customLabel,
+                    swipeUpAction = displacedDock.swipeUpAction,
+                )
+                is DockItem.DockFolder -> HomeItem.FolderItem(
+                    id = UUID.randomUUID().toString(),
+                    page = homeItem.page,
+                    col = homeItem.col,
+                    row = homeItem.row,
+                    name = displacedDock.name,
+                    appKeys = displacedDock.appKeys,
+                    swipeUpAction = displacedDock.swipeUpAction,
+                )
+            }
+            updatedHome = updatedHome + swappedHome
+        }
+
+        updateConfig { it.copy(homeItems = updatedHome, dockItems = updatedDock) }
+    }
+
+    fun moveDockItemToHome(dockItemId: String, targetPage: Int, targetCol: Int, targetRow: Int) {
+        val cfg = _config.value
+        val dockItem = cfg.dockItems.firstOrNull { it.id == dockItemId } ?: return
+        val clampedCol = targetCol.coerceIn(0, (cfg.homeColumns - 1).coerceAtLeast(0))
+        val clampedRow = targetRow.coerceIn(0, (cfg.homeRows - 1).coerceAtLeast(0))
+        val remainingDock = cfg.dockItems.filterNot { it.id == dockItemId }
+        val tempCfg = cfg.copy(dockItems = remainingDock)
+
+        val occupied = cfg.homeItems.any { other ->
+            other.page == targetPage && cellsOverlap(
+                clampedCol, clampedRow, 1, 1,
+                other.col, other.row, other.colSpan, other.rowSpan,
+            )
+        }
+        val slot = if (!occupied) Triple(targetPage, clampedCol, clampedRow) else findFirstFreeCell(tempCfg, targetPage)
+        if (slot == null) {
+            showMessage("Home Screen is full")
+            return
+        }
+        val (p, c, r) = slot
+        val newHomeItem: HomeItem = when (dockItem) {
+            is DockItem.DockApp -> HomeItem.AppShortcut(
+                id = UUID.randomUUID().toString(),
+                page = p,
+                col = c,
+                row = r,
+                appKey = dockItem.appKey,
+                customLabel = dockItem.customLabel,
+                swipeUpAction = dockItem.swipeUpAction,
+            )
+            is DockItem.DockFolder -> HomeItem.FolderItem(
+                id = UUID.randomUUID().toString(),
+                page = p,
+                col = c,
+                row = r,
+                name = dockItem.name,
+                appKeys = dockItem.appKeys,
+                swipeUpAction = dockItem.swipeUpAction,
+            )
+        }
+        updateConfig { it.copy(dockItems = remainingDock, homeItems = it.homeItems + newHomeItem) }
+    }
+
+    private fun DockItem.withPosition(pos: Int): DockItem = when (this) {
+        is DockItem.DockApp -> copy(position = pos)
+        is DockItem.DockFolder -> copy(position = pos)
+    }
+
+    fun removeDockItem(itemId: String) {
+        updateConfig { it.copy(dockItems = it.dockItems.filterNot { item -> item.id == itemId }) }
+        if (_openFolderId.value == itemId) _openFolderId.value = null
+    }
+
+    fun moveHomeItemToCell(itemId: String, targetCol: Int, targetRow: Int) {
+        val cfg = _config.value
+        val item = cfg.homeItems.firstOrNull { it.id == itemId } ?: return
+        val clampedCol = targetCol.coerceIn(0, (cfg.homeColumns - item.colSpan).coerceAtLeast(0))
+        val clampedRow = targetRow.coerceIn(0, (cfg.homeRows - item.rowSpan).coerceAtLeast(0))
+        if (item.col == clampedCol && item.row == clampedRow) return
+
+        val othersOnPage = cfg.homeItems.filter { it.page == item.page && it.id != item.id }
+        val overlapping = othersOnPage.filter { other ->
+            cellsOverlap(
+                clampedCol, clampedRow, item.colSpan, item.rowSpan,
+                other.col, other.row, other.colSpan, other.rowSpan,
+            )
+        }
+
+        // Dropping a 1x1 AppShortcut onto another AppShortcut creates a Folder; dropping onto a Folder adds it to that Folder
+        if (overlapping.size == 1 && item is HomeItem.AppShortcut) {
+            val target = overlapping.first()
+            if (target is HomeItem.AppShortcut) {
+                val targetLabel = appsByKey.value[target.appKey]?.category?.displayName ?: "Folder"
+                val newFolder = HomeItem.FolderItem(
+                    id = UUID.randomUUID().toString(),
+                    page = target.page,
+                    col = target.col,
+                    row = target.row,
+                    name = targetLabel,
+                    appKeys = listOf(target.appKey, item.appKey).distinct(),
+                )
+                updateConfig { current ->
+                    current.copy(
+                        homeItems = current.homeItems
+                            .filterNot { it.id == item.id || it.id == target.id } + newFolder
+                    )
+                }
+                showMessage("Created folder \"$targetLabel\"")
+                return
+            } else if (target is HomeItem.FolderItem) {
+                updateConfig { current ->
+                    current.copy(
+                        homeItems = current.homeItems
+                            .filterNot { it.id == item.id }
+                            .map { existing ->
+                                if (existing is HomeItem.FolderItem && existing.id == target.id) {
+                                    existing.copy(appKeys = (existing.appKeys + item.appKey).distinct())
+                                } else existing
+                            }
+                    )
+                }
+                showMessage("Added to \"${target.name}\"")
+                return
+            }
+        }
+
+        // If dragging a 1x1 Folder onto another single 1x1 item, swap them cleanly
+        if (overlapping.size == 1 && item.colSpan == 1 && item.rowSpan == 1) {
+            val target = overlapping.first()
+            if (target.colSpan == 1 && target.rowSpan == 1) {
+                updateConfig { current ->
+                    current.copy(
+                        homeItems = current.homeItems.map { existing ->
+                            when (existing.id) {
+                                item.id -> existing.withPosition(clampedCol, clampedRow)
+                                target.id -> existing.withPosition(item.col, item.row)
+                                else -> existing
+                            }
+                        }
+                    )
+                }
+                return
+            }
+        }
+
+        // Otherwise only move if the target cells are free
+        if (overlapping.isEmpty()) {
+            updateConfig { current ->
+                current.copy(
+                    homeItems = current.homeItems.map { existing ->
+                        if (existing.id == item.id) existing.withPosition(clampedCol, clampedRow) else existing
+                    }
+                )
+            }
+        }
+    }
+
+    private fun HomeItem.withPosition(col: Int, row: Int): HomeItem = when (this) {
+        is HomeItem.AppShortcut -> copy(col = col, row = row)
+        is HomeItem.FolderItem -> copy(col = col, row = row)
+        is HomeItem.WidgetItem -> copy(col = col, row = row)
+    }
+
+    private fun cellsOverlap(
+        c1: Int, r1: Int, cs1: Int, rs1: Int,
+        c2: Int, r2: Int, cs2: Int, rs2: Int,
+    ): Boolean {
+        return c1 < c2 + cs2 && c1 + cs1 > c2 && r1 < r2 + rs2 && r1 + rs1 > r2
+    }
+
+    fun moveHomeItemToPage(itemId: String, targetPage: Int) {
+        val cfg = _config.value
+        val item = cfg.homeItems.firstOrNull { it.id == itemId } ?: return
+        val clampedPage = targetPage.coerceIn(0, (cfg.pageCount - 1).coerceAtLeast(0))
+        val slot = findFreeArea(
+            cfg.copy(homeItems = cfg.homeItems.filterNot { it.id == itemId }),
+            clampedPage,
+            item.colSpan,
+            item.rowSpan,
+        )
+        if (slot == null) {
+            showMessage("No room on Page ${clampedPage + 1}")
+            return
+        }
+        val (page, col, row) = slot
+        updateConfig { current ->
+            current.copy(
+                homeItems = current.homeItems.map { existing ->
+                    if (existing.id != itemId) existing else when (existing) {
+                        is HomeItem.AppShortcut -> existing.copy(page = page, col = col, row = row)
+                        is HomeItem.FolderItem -> existing.copy(page = page, col = col, row = row)
+                        is HomeItem.WidgetItem -> existing.copy(page = page, col = col, row = row)
+                    }
+                }
+            )
+        }
+        showMessage("Moved to Page ${page + 1}")
+    }
+
+    fun setHomeItemSwipeUpAction(itemId: String, action: GestureAction) {
+        updateConfig { current ->
+            current.copy(
+                homeItems = current.homeItems.map { item ->
+                    if (item.id != itemId) item else when (item) {
+                        is HomeItem.AppShortcut -> item.copy(swipeUpAction = action)
+                        is HomeItem.FolderItem -> item.copy(swipeUpAction = action)
+                        is HomeItem.WidgetItem -> item
+                    }
+                }
+            )
+        }
+    }
+
+    fun setDockItemSwipeUpAction(itemId: String, action: GestureAction) {
+        updateConfig { current ->
+            current.copy(
+                dockItems = current.dockItems.map { item ->
+                    if (item.id != itemId) item else when (item) {
+                        is DockItem.DockApp -> item.copy(swipeUpAction = action)
+                        is DockItem.DockFolder -> item.copy(swipeUpAction = action)
+                    }
+                }
+            )
+        }
+    }
+
+    fun toggleHiddenApp(appKey: String) {
+        val isHidden = appKey in _config.value.hiddenAppKeys
+        updateConfig { current ->
+            val next = if (isHidden) current.hiddenAppKeys - appKey else current.hiddenAppKeys + appKey
+            current.copy(hiddenAppKeys = next)
+        }
+        val label = appsByKey.value[appKey]?.label ?: "App"
+        showMessage(if (isHidden) "Unhid $label" else "Hidden $label from drawer")
+    }
+
+    fun exportBackupJson(): String = configStore.exportBackupJson(_config.value)
+
+    fun importBackupJson(rawJson: String): Boolean {
+        val result = configStore.importBackupJson(rawJson)
+        return result.fold(
+            onSuccess = { restored ->
+                _config.value = restored
+                configStore.save(restored)
+                showMessage("Backup restored successfully")
+                true
+            },
+            onFailure = {
+                showMessage("Invalid backup file")
+                false
+            },
+        )
+    }
+
+    fun resetToDefaults() {
+        val fresh = LauncherConfig()
+        _config.value = fresh
+        configStore.save(fresh)
+        val apps = allApps.value
+        if (apps.isNotEmpty()) {
+            seedInitialLayout(apps)
+        }
+        showMessage("Reset Horizon Phone Launcher to default layout")
+    }
+
+    fun badgeCountForApp(entry: AppEntry): Int {
+        return badgeCounts.value[entry.badgeKey] ?: 0
+    }
+
+    fun badgeCountForFolder(appKeys: List<String>): Int {
+        val map = appsByKey.value
+        val counts = badgeCounts.value
+        return appKeys.sumOf { key ->
+            val app = map[key] ?: return@sumOf 0
+            counts[app.badgeKey] ?: 0
+        }
+    }
+
+    private fun findFirstFreeCell(cfg: LauncherConfig, preferredPage: Int): Triple<Int, Int, Int>? {
+        return findFreeArea(cfg, preferredPage, 1, 1)
+    }
+
+    private fun findFreeArea(
+        cfg: LauncherConfig,
+        preferredPage: Int,
+        colSpan: Int,
+        rowSpan: Int,
+    ): Triple<Int, Int, Int>? {
+        val pageOrder = listOf(preferredPage.coerceIn(0, (cfg.pageCount - 1).coerceAtLeast(0))) +
+            (0 until cfg.pageCount).filter { it != preferredPage }
+
+        for (page in pageOrder) {
+            val occupied = Array(cfg.homeRows) { BooleanArray(cfg.homeColumns) }
+            cfg.homeItems.filter { it.page == page }.forEach { item ->
+                for (r in item.row until (item.row + item.rowSpan).coerceAtMost(cfg.homeRows)) {
+                    for (c in item.col until (item.col + item.colSpan).coerceAtMost(cfg.homeColumns)) {
+                        if (r >= 0 && c >= 0) occupied[r][c] = true
+                    }
+                }
+            }
+            for (r in 0..(cfg.homeRows - rowSpan)) {
+                for (c in 0..(cfg.homeColumns - colSpan)) {
+                    var fits = true
+                    for (dr in 0 until rowSpan) {
+                        for (dc in 0 until colSpan) {
+                            if (occupied[r + dr][c + dc]) {
+                                fits = false
+                                break
+                            }
+                        }
+                        if (!fits) break
+                    }
+                    if (fits) return Triple(page, c, r)
+                }
+            }
+        }
+        return null
+    }
+}
