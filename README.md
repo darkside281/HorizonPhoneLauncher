@@ -1,26 +1,62 @@
-# Horizon Phone Launcher (Beta)
+<p align="center">
+  <img src="assets/logo.svg" alt="Horizon Phone Launcher Logo" width="112" height="112" />
+</p>
 
-A fast, clean, open Android phone launcher built with **Kotlin + Jetpack Compose** — with **zero paywalls, zero analytics, and no `INTERNET` permission**.
+<h1 align="center">Horizon Phone Launcher</h1>
 
-## Highlights
+<p align="center">
+  A clean, fast, ad-free Android phone home launcher built with Jetpack Compose — designed for effortless one-handed navigation, deep visual customization, native Work Profile & Focus Mode support, and complete offline privacy.
+</p>
 
-- **Home Screen Styles**: Switch between **Classic Grid** (multi-page workspace, resizable widgets, folders, dock) and **Minimal List** (one-handed vertical favorites with live Clock/Date header and right-edge `★` + `A–Z` alphabet scrubber).
-- **Deep Customization**:
-  - Configurable home grid, rows/columns, width/height padding, infinite scrolling, wallpaper scrolling, rotation lock, and **Lock Home Layout** (instant App Shortcuts menu on hold).
-  - Percentage icon scaling (`70%–125%`), adaptive icon shapes (`Rounded Square`, `Squircle`, `Circle`, `Teardrop`, `Sharp Square`), and **Widget Rounded Corners** (`0dp–34dp`).
-  - **Theme Modes**: `System`, `Light`, `Dark`, and pure `OLED Black`, plus wallpaper dimming, status bar icon coloring, and custom App Drawer / Dock / Folder surface tints & opacity.
-- **App Drawer**:
-  - **Icon Grid** (Vertical with smooth right-side scrollbar & Quick Launch row, or Horizontal paged), **Auto-Categories**, and **Minimal Text List**.
-  - Built-in **Android Work Profile** tab & native quiet-mode pause/resume toggle (only shown when a Work Profile is set up).
-  - Hidden apps, instant search (toggleable), and native Android App Shortcuts.
-- **Focus Mode & Digital Wellbeing**: Pause distracting apps, silence notification badges, auto-switch drawer to minimal text list, and jump directly to Android Digital Wellbeing.
-- **Gestures & Badges**: Configurable Swipe Up / Swipe Down / Double Tap (including Launch Any App), per-icon Swipe-Up actions, optional Face-Down Auto-Lock, and local-only Notification Badges (dots or counts).
-- **Local Backup & Restore**: Export and restore your entire layout and settings as a local `.json` file.
+<p align="center">
+  <strong>100% Free &amp; Open Source</strong> &nbsp;·&nbsp;
+  <strong>No Paywalls or Pro Tiers</strong> &nbsp;·&nbsp;
+  <strong>No Ads or Telemetry</strong> &nbsp;·&nbsp;
+  <strong>Zero Internet Permission</strong> &nbsp;·&nbsp;
+  <strong>~3.0 MB APK</strong>
+</p>
 
-## Building
+---
+
+## Everything Included — Free, Out of the Box
+
+Every feature in Horizon Phone Launcher is unlocked from day one with no subscriptions, no license keys, and no tracking:
+
+- **Two Complete Home Screen Modes** — Switch anytime between **Classic Grid** (multi-page workspace, folders, interactive dock, and resizable widgets) and **Minimal List** (one-handed vertical Favorites with a live Clock & Date header and a right-edge `★` + `A–Z` alphabet scrubber).
+- **Interactive Workspace, Folders & Widgets** — Hold and drag apps, folders, and widgets across pages, drag icons straight out of open folders onto any grid cell, resize widgets on all 4 sides, and customize **Widget Rounded Corners** (`0dp–34dp`) and frame styles.
+- **Lock Home Layout** — Lock your layout to prevent accidental moves while turning any app long-press into an instant **App Shortcuts** menu (e.g. Add Event, New Message, Compose).
+- **Smart App Drawer** — Choose between **Icon Grid** (Vertical with buttery-smooth right-side scrollbar & Quick Launch row, or Horizontal paged), **Auto-Categories**, and **Minimal Text List** — complete with hidden apps, toggleable search bar, and native Android App Shortcuts.
+- **Full Visual Customization** — System, Light, Dark, and pure **OLED Black** themes, percentage icon scaling (`70%–125%`), adaptive icon shapes (Rounded Square, Squircle, Circle, Teardrop, Sharp Square), wallpaper dimming, wallpaper scrolling, status bar icon coloring, and custom App Drawer, Dock, and Folder tints & opacity.
+- **Native Work Profile & Focus Mode** — Automatic **Personal / Work** tabs with one-tap Android Work Profile pause/resume, plus a built-in **Focus Mode** that pauses distracting apps, silences notification badges, switches the drawer to a minimal text list, and links directly to Android Digital Wellbeing.
+- **Custom Gestures & Local Notification Badges** — Configure Swipe Up, Swipe Down, and Double Tap (including **Launch Any App**, **Toggle Focus Mode**, and **Toggle Work Profile**), per-icon Swipe-Up actions, optional Face-Down Auto-Lock, and local-only dot or numeric notification badges.
+- **Portable Local Backup & Restore** — Export and restore your entire home layout, folders, dock, gestures, and theme settings as a local `.json` file via Android's Storage Access Framework.
+
+---
+
+## Privacy & Permissions
+
+Horizon Phone Launcher **does not request the `INTERNET` permission** — it is physically unable to send analytics, crash reports, or usage data off your device.
+
+| Permission | Purpose |
+| :--- | :--- |
+| `QUERY_ALL_PACKAGES` | List installed Personal and Work Profile apps in the drawer and home screen. |
+| `REQUEST_DELETE_PACKAGES` | Let you uninstall apps directly from the app options menu. |
+| `EXPAND_STATUS_BAR` | Support Swipe Down to expand the notification shade. |
+| **Notification Access** *(optional)* | Read active notification counts locally to display dot or numeric app badges. |
+| **Accessibility Service** *(optional)* | Local-only action for Double Tap / Face-Down screen lock (`canRetrieveWindowContent="false"`). |
+
+---
+
+## Download & Install
+
+Grab the latest beta APK from the [**Releases**](../../releases) page and install it on any phone running **Android 9 (API 28) or higher**.
+
+---
+
+## Building from Source
 
 ```bash
 ./gradlew assembleRelease
 ```
 
-Release APK output: `app/build/outputs/apk/release/app-release.apk` (~3 MB with R8 minification & resource shrinking).
+The minified release APK is written to `app/build/outputs/apk/release/app-release.apk` (~3.0 MB with R8 minification & resource shrinking).
