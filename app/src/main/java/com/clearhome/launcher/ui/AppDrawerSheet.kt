@@ -641,7 +641,7 @@ fun AppDrawerSheet(
                         }
                     }
                 } else if (config.drawerScrollDirection == DrawerScrollDirection.HORIZONTAL && effectiveViewMode == DrawerViewMode.GRID) {
-                    val itemsPerPage = (config.drawerColumns * 5).coerceAtLeast(1)
+                    val itemsPerPage = (config.drawerColumns.coerceIn(2, 6) * config.drawerRows.coerceIn(2, 6)).coerceAtLeast(1)
                     val pages = remember(displayedApps, itemsPerPage) {
                         if (displayedApps.isEmpty()) listOf(emptyList()) else displayedApps.chunked(itemsPerPage)
                     }
@@ -738,11 +738,18 @@ fun AppDrawerSheet(
                         val hasQuickLaunch = quickLaunchApps.isNotEmpty() && selectedCategory == null
                         val headerCount = if (hasQuickLaunch) 1 else 0
 
+                        val verticalRowSpacing = when (config.drawerRows.coerceIn(2, 6)) {
+                            2 -> 40.dp
+                            3 -> 28.dp
+                            4 -> 18.dp
+                            5 -> 12.dp
+                            else -> 6.dp
+                        }
                         LazyVerticalGrid(
                             state = gridState,
-                            columns = GridCells.Fixed(config.drawerColumns),
+                            columns = GridCells.Fixed(config.drawerColumns.coerceIn(2, 6)),
                             contentPadding = PaddingValues(start = 8.dp, end = 22.dp, top = 8.dp, bottom = 24.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(verticalRowSpacing),
                             horizontalArrangement = Arrangement.spacedBy(2.dp),
                             modifier = Modifier.fillMaxSize(),
                         ) {

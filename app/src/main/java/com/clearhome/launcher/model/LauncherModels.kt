@@ -316,6 +316,7 @@ data class LauncherConfig(
     val showDockLabels: Boolean = false,
     val transparentDock: Boolean = false,
     val drawerColumns: Int = 4,
+    val drawerRows: Int = 5,
     val drawerIconSize: IconSizeOption = IconSizeOption.MEDIUM,
     val drawerIconScalePercent: Int = 100,
     val drawerScrollDirection: DrawerScrollDirection = DrawerScrollDirection.VERTICAL,

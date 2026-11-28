@@ -99,6 +99,9 @@ import com.clearhome.launcher.model.SurfaceTintOption
 import com.clearhome.launcher.model.ThemeMode
 import com.clearhome.launcher.model.WidgetCornerStyle
 import com.clearhome.launcher.service.ClearHomeAccessibilityService
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.input.pointer.pointerInput
 import com.clearhome.launcher.service.ClearHomeNotificationListener
 import com.clearhome.launcher.ui.components.toComposeShape
 import kotlin.math.roundToInt
@@ -373,12 +376,20 @@ fun SettingsScreen(
                                     onClick = { homeChoiceDialog = "drawerViewMode" },
                                 )
                                 HorizontalDivider()
-                                SettingsSliderRow(
-                                    label = "Drawer Columns",
-                                    value = config.drawerColumns,
-                                    range = 3..6,
-                                    onValueChange = { cols -> viewModel.updateConfig { it.copy(drawerColumns = cols) } },
+                                InteractiveGridSizePicker(
+                                    title = "Drawer Grid Size",
+                                    subtitle = "Tap or drag on the 6×6 grid to draw your preferred layout",
+                                    selectedCols = config.drawerColumns.coerceIn(2, 6),
+                                    selectedRows = config.drawerRows.coerceIn(2, 6),
+                                    maxCols = 6,
+                                    maxRows = 6,
+                                    minCols = 2,
+                                    minRows = 2,
+                                    onSizeChanged = { c, r ->
+                                        viewModel.updateConfig { it.copy(drawerColumns = c, drawerRows = r) }
+                                    },
                                 )
+                                HorizontalDivider()
                                 SettingsPercentSliderRow(
                                     label = "Drawer Icon Scale",
                                     percent = config.drawerIconScalePercent,
@@ -1579,7 +1590,7 @@ private fun HorizonStylePreviewCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "${config.drawerColumns} cols • ${config.drawerViewMode.displayName}",
+                        text = "${config.drawerColumns}×${config.drawerRows} • ${config.drawerViewMode.displayName}",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = drawerText.copy(alpha = 0.85f),
@@ -1671,41 +1682,54 @@ private fun HorizonStylePreviewCard(
                         }
                     }
                 } else {
-                    val drawerSamples = listOf(
+                    val drawerCols = config.drawerColumns.coerceIn(2, 6)
+                    val drawerPreviewRows = config.drawerRows.coerceIn(2, 6).coerceAtMost(
+                        if (config.showDrawerSearchBar || config.showDrawerFrequentApps) 3 else 4
+                    )
+                    val palette = listOf(
                         "Mail" to Color(0xFFEF4444),
                         "Maps" to Color(0xFF2DD4BF),
                         "Music" to Color(0xFFA855F7),
                         "Photos" to Color(0xFF3B82F6),
                         "Notes" to Color(0xFFF59E0B),
                         "Files" to Color(0xFF22C55E),
-                    ).take(config.drawerColumns.coerceIn(3, 6))
+                    )
+                    val compactDot = (drawerDotSize * if (drawerPreviewRows >= 3) 0.72f else 0.9f)
 
                     Row(
                         modifier = Modifier.fillMaxWidth().weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            modifier = Modifier.weight(1f),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically,
+                        Column(
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            verticalArrangement = Arrangement.SpaceEvenly,
                         ) {
-                            drawerSamples.forEach { (name, tint) ->
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                            repeat(drawerPreviewRows) { rIdx ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(drawerDotSize)
-                                            .clip(iconShape)
-                                            .background(tint),
-                                    )
-                                    if (config.showDrawerLabels) {
-                                        Text(
-                                            text = name,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = drawerText.copy(alpha = 0.88f),
-                                        )
+                                    repeat(drawerCols) { cIdx ->
+                                        val (name, tint) = palette[(rIdx * drawerCols + cIdx) % palette.size]
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(1.dp),
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(compactDot)
+                                                    .clip(iconShape)
+                                                    .background(tint),
+                                            )
+                                            if (config.showDrawerLabels && drawerPreviewRows <= 2) {
+                                                Text(
+                                                    text = name,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = drawerText.copy(alpha = 0.88f),
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -2180,6 +2204,130 @@ private fun SettingsPercentSliderRow(
             valueRange = 70f..125f,
             steps = 10,
         )
+    }
+}
+
+@Composable
+private fun InteractiveGridSizePicker(
+    title: String,
+    subtitle: String,
+    selectedCols: Int,
+    selectedRows: Int,
+    maxCols: Int = 6,
+    maxRows: Int = 6,
+    minCols: Int = 2,
+    minRows: Int = 2,
+    onSizeChanged: (Int, Int) -> Unit,
+) {
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    var lastReported by remember(selectedCols, selectedRows) { mutableStateOf(selectedCols to selectedRows) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+            ) {
+                Text(
+                    text = "${selectedCols} × ${selectedRows}",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+        }
+
+        // Interactive 6x6 drawable grid
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(216.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f))
+                .padding(8.dp)
+                .pointerInput(maxCols, maxRows, minCols, minRows) {
+                    fun updateFromOffset(offset: androidx.compose.ui.geometry.Offset) {
+                        val w = size.width.toFloat().coerceAtLeast(1f)
+                        val h = size.height.toFloat().coerceAtLeast(1f)
+                        val c = ((offset.x / w) * maxCols).toInt().plus(1).coerceIn(minCols, maxCols)
+                        val r = ((offset.y / h) * maxRows).toInt().plus(1).coerceIn(minRows, maxRows)
+                        if (lastReported.first != c || lastReported.second != r) {
+                            lastReported = c to r
+                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                            onSizeChanged(c, r)
+                        }
+                    }
+                    detectDragGestures(
+                        onDragStart = { start -> updateFromOffset(start) },
+                        onDrag = { change, _ ->
+                            change.consume()
+                            updateFromOffset(change.position)
+                        },
+                    )
+                },
+        ) {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                for (r in 1..maxRows) {
+                    Row(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        for (c in 1..maxCols) {
+                            val isSelected = c <= selectedCols && r <= selectedRows
+                            val isCorner = c == selectedCols && r == selectedRows
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(
+                                        when {
+                                            isCorner -> MaterialTheme.colorScheme.primary
+                                            isSelected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)
+                                            else -> MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.7f)
+                                        }
+                                    )
+                                    .clickable {
+                                        val nextC = c.coerceIn(minCols, maxCols)
+                                        val nextR = r.coerceIn(minRows, maxRows)
+                                        if (lastReported.first != nextC || lastReported.second != nextR) {
+                                            lastReported = nextC to nextR
+                                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                            onSizeChanged(nextC, nextR)
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (isCorner) {
+                                    Text(
+                                        text = "${selectedCols}×${selectedRows}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
