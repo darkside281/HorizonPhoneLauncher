@@ -1,0 +1,229 @@
+package com.clearhome.launcher.data
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
+
+data class GitHubReleaseInfo(
+    val tagName: String,
+    val releaseName: String,
+    val notes: String,
+    val apkName: String,
+    val apkDownloadUrl: String,
+    val apkSizeBytes: Long,
+    val assetUpdatedAtMs: Long,
+    val htmlUrl: String,
+    val isUpdateAvailable: Boolean,
+)
+
+object GitHubUpdater {
+    private const val RELEASES_API_URL =
+        "https://api.github.com/repos/darkside281/HorizonPhoneLauncher/releases?per_page=5"
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        isLenient = true
+    }
+
+    fun checkLatestRelease(context: Context): Result<GitHubReleaseInfo> {
+        return runCatching {
+            val connection = (URL(RELEASES_API_URL).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 10_000
+                readTimeout = 12_000
+                setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("User-Agent", "HorizonPhoneLauncher")
+            }
+
+            val code = connection.responseCode
+            if (code !in 200..299) {
+                throw IllegalStateException("GitHub returned HTTP $code")
+            }
+
+            val body = connection.inputStream.bufferedReader().use { it.readText() }
+            connection.disconnect()
+
+            val releases = json.parseToJsonElement(body).jsonArray
+            val pkgInfo = runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()
+            val currentVersion = pkgInfo?.versionName.orEmpty().ifBlank { "1.0-beta" }
+            val installedTimeMs = pkgInfo?.lastUpdateTime ?: 0L
+
+            for (element in releases) {
+                val obj = element.jsonObject
+                if (obj["draft"]?.jsonPrimitive?.booleanOrNull == true) continue
+                val assets = obj["assets"]?.jsonArray ?: continue
+                val apkAsset = assets.map { it.jsonObject }.firstOrNull { asset ->
+                    asset["name"]?.jsonPrimitive?.contentOrNull?.endsWith(".apk", ignoreCase = true) == true
+                } ?: continue
+
+                val tagName = obj["tag_name"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                val releaseName = obj["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: tagName
+                val notes = obj["body"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()
+                val htmlUrl = obj["html_url"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                val apkName = apkAsset["name"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                val downloadUrl = apkAsset["browser_download_url"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                val sizeBytes = apkAsset["size"]?.jsonPrimitive?.longOrNull ?: 0L
+                val updatedAtIso = apkAsset["updated_at"]?.jsonPrimitive?.contentOrNull
+                    ?: obj["published_at"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                val assetUpdatedAtMs = parseIsoUtcMillis(updatedAtIso)
+
+                val isNewer = isRemoteNewer(
+                    currentVersion = currentVersion,
+                    remoteTag = tagName,
+                    installedTimeMs = installedTimeMs,
+                    assetUpdatedAtMs = assetUpdatedAtMs,
+                )
+
+                return@runCatching GitHubReleaseInfo(
+                    tagName = tagName,
+                    releaseName = releaseName,
+                    notes = notes,
+                    apkName = apkName,
+                    apkDownloadUrl = downloadUrl,
+                    apkSizeBytes = sizeBytes,
+                    assetUpdatedAtMs = assetUpdatedAtMs,
+                    htmlUrl = htmlUrl,
+                    isUpdateAvailable = isNewer,
+                )
+            }
+
+            throw IllegalStateException("No APK release found on GitHub.")
+        }
+    }
+
+    fun downloadApk(
+        context: Context,
+        release: GitHubReleaseInfo,
+        onProgress: (Int) -> Unit,
+    ): Result<File> {
+        return runCatching {
+            val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
+            val outFile = File(updatesDir, "HorizonPhoneLauncher-update.apk")
+            if (outFile.exists()) outFile.delete()
+
+            val connection = (URL(release.apkDownloadUrl).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = true
+                connectTimeout = 15_000
+                readTimeout = 30_000
+                setRequestProperty("User-Agent", "HorizonPhoneLauncher")
+            }
+
+            val code = connection.responseCode
+            if (code !in 200..299) {
+                throw IllegalStateException("Download failed (HTTP $code)")
+            }
+
+            val totalBytes = connection.contentLengthLong.takeIf { it > 0L } ?: release.apkSizeBytes
+            var downloaded = 0L
+            var lastReported = -1
+
+            connection.inputStream.use { input ->
+                outFile.outputStream().use { output ->
+                    val buffer = ByteArray(16 * 1024)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read <= 0) break
+                        output.write(buffer, 0, read)
+                        downloaded += read
+                        if (totalBytes > 0L) {
+                            val pct = ((downloaded * 100L) / totalBytes).toInt().coerceIn(0, 100)
+                            if (pct != lastReported) {
+                                lastReported = pct
+                                onProgress(pct)
+                            }
+                        }
+                    }
+                }
+            }
+            connection.disconnect()
+            onProgress(100)
+            outFile
+        }
+    }
+
+    fun launchApkInstaller(context: Context, apkFile: File): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+            val permIntent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:${context.packageName}"),
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(permIntent) }
+            return false
+        }
+
+        val apkUri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            apkFile,
+        )
+        val installIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(apkUri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        return runCatching {
+            context.startActivity(installIntent)
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun isRemoteNewer(
+        currentVersion: String,
+        remoteTag: String,
+        installedTimeMs: Long,
+        assetUpdatedAtMs: Long,
+    ): Boolean {
+        val curNorm = currentVersion.trim().removePrefix("v").removePrefix("V")
+        val remNorm = remoteTag.trim().removePrefix("v").removePrefix("V")
+        if (remNorm.isBlank()) return false
+
+        val cmp = compareSemver(curNorm, remNorm)
+        if (cmp < 0) return true
+        if (cmp > 0) return false
+
+        // Same version tag (e.g. rolling v1.0-beta): check if the uploaded APK asset is newer than installed APK
+        return installedTimeMs > 0L && assetUpdatedAtMs > (installedTimeMs + 120_000L)
+    }
+
+    private fun compareSemver(a: String, b: String): Int {
+        val aBase = a.substringBefore('-')
+        val bBase = b.substringBefore('-')
+        val aParts = aBase.split('.').map { it.toIntOrNull() ?: 0 }
+        val bParts = bBase.split('.').map { it.toIntOrNull() ?: 0 }
+        val maxLen = maxOf(aParts.size, bParts.size)
+        for (i in 0 until maxLen) {
+            val av = aParts.getOrElse(i) { 0 }
+            val bv = bParts.getOrElse(i) { 0 }
+            if (av != bv) return av.compareTo(bv)
+        }
+        val aPre = a.contains('-')
+        val bPre = b.contains('-')
+        if (aPre != bPre) return if (aPre) -1 else 1 // 1.0-beta < 1.0
+        return a.compareTo(b, ignoreCase = true)
+    }
+
+    private fun parseIsoUtcMillis(iso: String): Long {
+        if (iso.isBlank()) return 0L
+        return runCatching {
+            SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("UTC")
+            }.parse(iso)?.time ?: 0L
+        }.getOrDefault(0L)
+    }
+}

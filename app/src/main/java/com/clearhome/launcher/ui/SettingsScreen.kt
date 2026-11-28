@@ -155,10 +155,10 @@ private enum class SettingsPage(
         keywords = "backup restore export import json reset defaults",
     ),
     ABOUT(
-        title = "About Horizon",
-        subtitle = "Version 1.0-beta, privacy guarantee & release info",
+        title = "About & Updates",
+        subtitle = "Version 1.0-beta, GitHub auto-updater & privacy",
         icon = Icons.Default.Info,
-        keywords = "about version beta logo privacy offline",
+        keywords = "about version beta logo privacy updates check download github automatic weekly manual",
     ),
 }
 
@@ -205,7 +205,7 @@ fun SettingsScreen(
     if (activeSubPage != null) {
         val page = activeSubPage!!
         if (page == SettingsPage.ABOUT) {
-            AboutScreen(onBack = { activeSubPage = null }, modifier = modifier)
+            AboutScreen(viewModel = viewModel, onBack = { activeSubPage = null }, modifier = modifier)
             return
         }
 
@@ -2385,10 +2385,13 @@ private fun SettingsActionRow(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AboutScreen(
+    viewModel: LauncherViewModel,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val config by viewModel.config.collectAsState()
+    val updateState by viewModel.updateState.collectAsState()
     val versionName = remember {
         runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.0-beta"
@@ -2477,6 +2480,141 @@ private fun AboutScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
+            // GitHub Auto-Updater Card
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = "App Updates (GitHub)",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+
+                    Text(
+                        text = "Update Check Schedule",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        com.clearhome.launcher.model.UpdateCheckMode.entries.forEach { mode ->
+                            val selected = config.updateCheckMode == mode
+                            val shortLabel = when (mode) {
+                                com.clearhome.launcher.model.UpdateCheckMode.MANUAL -> "Manual"
+                                com.clearhome.launcher.model.UpdateCheckMode.AUTOMATIC -> "Auto"
+                                com.clearhome.launcher.model.UpdateCheckMode.WEEKLY -> "7 Days"
+                            }
+                            if (selected) {
+                                FilledTonalButton(
+                                    onClick = { viewModel.updateConfig { it.copy(updateCheckMode = mode) } },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text(shortLabel, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                }
+                            } else {
+                                OutlinedButton(
+                                    onClick = { viewModel.updateConfig { it.copy(updateCheckMode = mode) } },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text(shortLabel, style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+                    }
+
+                    when (val state = updateState) {
+                        UpdateUiState.Idle -> {
+                            Text(
+                                text = "Schedule: ${config.updateCheckMode.displayName}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        UpdateUiState.Checking -> {
+                            Text(
+                                text = "Checking GitHub releases...",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        is UpdateUiState.UpToDate -> {
+                            Text(
+                                text = "You're up to date (${state.release.tagName})",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        is UpdateUiState.Available -> {
+                            val sizeMb = if (state.release.apkSizeBytes > 0L) {
+                                String.format(java.util.Locale.US, " • %.1f MB", state.release.apkSizeBytes / (1024f * 1024f))
+                            } else ""
+                            Text(
+                                text = "Update available: ${state.release.releaseName}$sizeMb",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            FilledTonalButton(
+                                onClick = { viewModel.downloadAndInstallUpdate(state.release) },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text("Download & Install Update")
+                            }
+                        }
+                        is UpdateUiState.Downloading -> {
+                            Text(
+                                text = "Downloading ${state.release.apkName}... ${state.progress}%",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            androidx.compose.material3.LinearProgressIndicator(
+                                progress = { state.progress / 100f },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        is UpdateUiState.ReadyToInstall -> {
+                            Text(
+                                text = "Downloaded ${state.release.tagName} — ready to install",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            FilledTonalButton(
+                                onClick = { viewModel.installReadyUpdate() },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text("Install Update")
+                            }
+                        }
+                        is UpdateUiState.Error -> {
+                            Text(
+                                text = "Update check failed: ${state.message}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = { viewModel.checkForUpdates(manual = true) },
+                        enabled = updateState !is UpdateUiState.Checking && updateState !is UpdateUiState.Downloading,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(if (updateState is UpdateUiState.Checking) "Checking..." else "Check for Updates Now")
+                    }
+                }
+            }
+
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
@@ -2502,7 +2640,7 @@ private fun AboutScreen(
                         )
                     }
                     Text(
-                        text = "Horizon Phone Launcher is currently in active Beta development. It is built to give you deep customization with zero paywalls, zero analytics, and no internet permission.",
+                        text = "Horizon Phone Launcher is built for deep customization with zero paywalls, zero ads, and zero telemetry. Network access is used strictly for optional GitHub Release update checks.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

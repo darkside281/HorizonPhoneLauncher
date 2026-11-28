@@ -12,7 +12,7 @@
   <strong>100% Free &amp; Open Source</strong> &nbsp;·&nbsp;
   <strong>No Paywalls or Pro Tiers</strong> &nbsp;·&nbsp;
   <strong>No Ads or Telemetry</strong> &nbsp;·&nbsp;
-  <strong>Zero Internet Permission</strong> &nbsp;·&nbsp;
+  <strong>Built-In GitHub Updater</strong> &nbsp;·&nbsp;
   <strong>~3.0 MB APK</strong>
 </p>
 
@@ -37,16 +37,19 @@ Every feature in Horizon Phone Launcher is unlocked from day one with no subscri
 - **Full Visual Customization** — System, Light, Dark, and pure **OLED Black** themes, percentage icon scaling (`70%–125%`), adaptive icon shapes (Rounded Square, Squircle, Circle, Teardrop, Sharp Square), wallpaper dimming, wallpaper scrolling, status bar icon coloring, and custom App Drawer, Dock, and Folder tints & opacity.
 - **Native Work Profile & Focus Mode** — Automatic **Personal / Work** tabs with one-tap Android Work Profile pause/resume, plus a built-in **Focus Mode** that pauses distracting apps, silences notification badges, switches the drawer to a minimal text list, and links directly to Android Digital Wellbeing.
 - **Custom Gestures & Local Notification Badges** — Configure Swipe Up, Swipe Down, and Double Tap (including **Launch Any App**, **Toggle Focus Mode**, and **Toggle Work Profile**), per-icon Swipe-Up actions, optional Face-Down Auto-Lock, and local-only dot or numeric notification badges.
-- **Portable Local Backup & Restore** — Export and restore your entire home layout, folders, dock, gestures, and theme settings as a local `.json` file via Android's Storage Access Framework.
+- **Portable Local Backup & Restore** — Export and restore your entire layout, folders, dock, gestures, and theme settings as a local `.json` file, or import layouts from another launcher's backup archive.
+- **Built-In GitHub Auto-Updater** — Check for new releases directly from GitHub with configurable **Manual**, **Automatic (Daily)**, or **Every 7 Days** schedules and one-tap in-app APK download & install.
 
 ---
 
 ## Privacy & Permissions
 
-Horizon Phone Launcher **does not request the `INTERNET` permission** — it is physically unable to send analytics, crash reports, or usage data off your device.
+Horizon Phone Launcher contains **zero analytics, zero telemetry, and zero ads**. Network access is used strictly for checking and downloading official GitHub Releases when enabled.
 
 | Permission | Purpose |
 | :--- | :--- |
+| `INTERNET` | Used strictly for optional GitHub Release update checks and APK downloads. |
+| `REQUEST_INSTALL_PACKAGES` | Launch Android's package installer when you choose to install a downloaded update. |
 | `QUERY_ALL_PACKAGES` | List installed Personal and Work Profile apps in the drawer and home screen. |
 | `REQUEST_DELETE_PACKAGES` | Let you uninstall apps directly from the app options menu. |
 | `EXPAND_STATUS_BAR` | Support Swipe Down to expand the notification shade. |

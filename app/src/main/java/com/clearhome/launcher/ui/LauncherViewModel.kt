@@ -5,11 +5,14 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.clearhome.launcher.data.AppRepository
 import com.clearhome.launcher.data.ConfigStore
+import com.clearhome.launcher.data.GitHubReleaseInfo
+import com.clearhome.launcher.data.GitHubUpdater
 import com.clearhome.launcher.model.AppEntry
 import com.clearhome.launcher.model.DockItem
 import com.clearhome.launcher.model.GestureAction
 import com.clearhome.launcher.model.HomeItem
 import com.clearhome.launcher.model.LauncherConfig
+import com.clearhome.launcher.model.UpdateCheckMode
 import com.clearhome.launcher.model.WorkProfileState
 import com.clearhome.launcher.service.ClearHomeAccessibilityService
 import com.clearhome.launcher.service.ClearHomeNotificationListener
@@ -25,6 +28,16 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.UUID
+
+sealed interface UpdateUiState {
+    data object Idle : UpdateUiState
+    data object Checking : UpdateUiState
+    data class UpToDate(val release: GitHubReleaseInfo) : UpdateUiState
+    data class Available(val release: GitHubReleaseInfo) : UpdateUiState
+    data class Downloading(val release: GitHubReleaseInfo, val progress: Int) : UpdateUiState
+    data class ReadyToInstall(val release: GitHubReleaseInfo, val apkFile: java.io.File) : UpdateUiState
+    data class Error(val message: String) : UpdateUiState
+}
 
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -62,6 +75,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private val _currentPage = MutableStateFlow(0)
     val currentPage: StateFlow<Int> = _currentPage.asStateFlow()
+
+    private val _updateState = MutableStateFlow<UpdateUiState>(UpdateUiState.Idle)
+    val updateState: StateFlow<UpdateUiState> = _updateState.asStateFlow()
 
     private val _snackbarMessages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val snackbarMessages: SharedFlow<String> = _snackbarMessages.asSharedFlow()
@@ -180,6 +196,77 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun showMessage(message: String) {
         _snackbarMessages.tryEmit(message)
+    }
+
+    fun checkForUpdates(manual: Boolean = false) {
+        val cfg = _config.value
+        val now = System.currentTimeMillis()
+        if (!manual) {
+            if (cfg.updateCheckMode == UpdateCheckMode.MANUAL) return
+            if (now - cfg.lastUpdateCheckMs < cfg.updateCheckMode.intervalMs) return
+            if (_updateState.value is UpdateUiState.Checking || _updateState.value is UpdateUiState.Downloading) return
+        }
+        _updateState.value = UpdateUiState.Checking
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val result = GitHubUpdater.checkLatestRelease(getApplication())
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                updateConfig { it.copy(lastUpdateCheckMs = System.currentTimeMillis()) }
+                result.onSuccess { release ->
+                    if (release.isUpdateAvailable) {
+                        _updateState.value = UpdateUiState.Available(release)
+                        if (!manual) {
+                            showMessage("Update available (${release.tagName}) — open Horizon Settings → About & Updates")
+                        }
+                    } else {
+                        _updateState.value = UpdateUiState.UpToDate(release)
+                        if (manual) {
+                            showMessage("Horizon Phone Launcher is up to date (${release.tagName})")
+                        }
+                    }
+                }.onFailure { err ->
+                    val msg = err.message ?: "Could not check for updates"
+                    _updateState.value = if (manual) UpdateUiState.Error(msg) else UpdateUiState.Idle
+                    if (manual) {
+                        showMessage("Update check failed: $msg")
+                    }
+                }
+            }
+        }
+    }
+
+    fun downloadAndInstallUpdate(release: GitHubReleaseInfo) {
+        if (_updateState.value is UpdateUiState.Downloading) return
+        _updateState.value = UpdateUiState.Downloading(release, 0)
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val result = GitHubUpdater.downloadApk(
+                context = getApplication(),
+                release = release,
+                onProgress = { pct ->
+                    _updateState.value = UpdateUiState.Downloading(release, pct)
+                },
+            )
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                result.onSuccess { file ->
+                    _updateState.value = UpdateUiState.ReadyToInstall(release, file)
+                    val launched = GitHubUpdater.launchApkInstaller(getApplication(), file)
+                    if (!launched) {
+                        showMessage("Allow 'Install unknown apps' for Horizon, then tap Install Update again")
+                    }
+                }.onFailure { err ->
+                    val msg = err.message ?: "Download failed"
+                    _updateState.value = UpdateUiState.Error(msg)
+                    showMessage("Update download failed: $msg")
+                }
+            }
+        }
+    }
+
+    fun installReadyUpdate() {
+        val current = _updateState.value as? UpdateUiState.ReadyToInstall ?: return
+        val launched = GitHubUpdater.launchApkInstaller(getApplication(), current.apkFile)
+        if (!launched) {
+            showMessage("Allow 'Install unknown apps' for Horizon, then tap Install Update again")
+        }
     }
 
     fun launchApp(entry: AppEntry) {

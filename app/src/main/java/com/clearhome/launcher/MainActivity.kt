@@ -298,6 +298,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         runCatching { appWidgetHost.startListening() }
         viewModel.appRepository.refresh()
+        viewModel.checkForUpdates(manual = false)
     }
 
     override fun onStop() {

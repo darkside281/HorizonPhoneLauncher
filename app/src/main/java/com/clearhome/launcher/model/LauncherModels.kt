@@ -139,6 +139,13 @@ enum class StatusBarIconMode(val displayName: String) {
 }
 
 @Serializable
+enum class UpdateCheckMode(val displayName: String, val intervalMs: Long) {
+    MANUAL("Manual Only", Long.MAX_VALUE),
+    AUTOMATIC("Automatic (Daily)", 24L * 60 * 60 * 1000),
+    WEEKLY("Every 7 Days", 7L * 24 * 60 * 60 * 1000),
+}
+
+@Serializable
 enum class SurfaceTintOption(val displayName: String, val colorHex: Long?) {
     THEME_DEFAULT("Theme Default", null),
     OLED_BLACK("OLED Black", 0xFF000000),
@@ -351,6 +358,8 @@ data class LauncherConfig(
     val focusModeMinimalDrawer: Boolean = true,
     val focusBlockedAppKeys: Set<String> = emptySet(),
     val showWorkProfileHomePill: Boolean = false,
+    val updateCheckMode: UpdateCheckMode = UpdateCheckMode.WEEKLY,
+    val lastUpdateCheckMs: Long = 0L,
     val badgeStyle: BadgeStyle = BadgeStyle.DOT,
     val swipeUpAction: GestureAction = GestureAction.OpenAppDrawer,
     val swipeDownAction: GestureAction = GestureAction.ExpandNotifications,
