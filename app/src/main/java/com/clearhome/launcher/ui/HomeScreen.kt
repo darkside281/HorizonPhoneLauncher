@@ -550,8 +550,9 @@ fun HomeScreen(
                                     }
                                     .graphicsLayer {
                                         if (isBeingDragged) {
-                                            scaleX = 1.12f
-                                            scaleY = 1.12f
+                                            val dragScale = if (item is HomeItem.WidgetItem) 0.96f else 1.12f
+                                            scaleX = dragScale
+                                            scaleY = dragScale
                                             alpha = 0.92f
                                         }
                                     }

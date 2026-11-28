@@ -458,6 +458,7 @@ private fun loadWidgetGroups(
     val pm = context.packageManager
     val userManager = context.getSystemService(Context.USER_SERVICE) as UserManager
     val density = context.resources.displayMetrics.densityDpi
+    val densityScale = context.resources.displayMetrics.density.coerceAtLeast(1f)
 
     val allProviders = userManager.userProfiles.flatMap { profile ->
         runCatching { appWidgetManager.getInstalledProvidersForProfile(profile) }.getOrDefault(emptyList())
@@ -474,8 +475,11 @@ private fun loadWidgetGroups(
         val appIcon = appInfo?.let { runCatching { pm.getApplicationIcon(it) }.getOrNull() }
 
         val options = providers.map { info ->
-            val dpCols = ((info.minWidth + 30) / 70).coerceIn(1, maxColumns)
-            val dpRows = ((info.minHeight + 30) / 70).coerceIn(1, maxRows)
+            // AppWidgetProviderInfo.minWidth/minHeight are in pixels — convert to dp before cell math
+            val minWidthDp = (info.minWidth / densityScale).toInt()
+            val minHeightDp = (info.minHeight / densityScale).toInt()
+            val dpCols = ((minWidthDp + 30) / 70).coerceIn(1, maxColumns)
+            val dpRows = ((minHeightDp + 30) / 70).coerceIn(1, maxRows)
             val cols = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && info.targetCellWidth > 0) {
                 info.targetCellWidth.coerceIn(1, maxColumns)
             } else dpCols

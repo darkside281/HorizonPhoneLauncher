@@ -375,17 +375,20 @@ class MainActivity : ComponentActivity() {
         val info = appWidgetManager.getAppWidgetInfo(widgetId) ?: return
         val maxCols = viewModel.config.value.homeColumns
         val maxRows = viewModel.config.value.homeRows
+        val densityScale = resources.displayMetrics.density.coerceAtLeast(1f)
+        val minWidthDp = (info.minWidth / densityScale).toInt()
+        val minHeightDp = (info.minHeight / densityScale).toInt()
         val chosen = pendingWidgetSpan
         pendingWidgetSpan = null
         val cols = chosen?.first?.coerceIn(1, maxCols) ?: if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && info.targetCellWidth > 0) {
             info.targetCellWidth.coerceIn(1, maxCols)
         } else {
-            ((info.minWidth + 30) / 70).coerceIn(2, maxCols)
+            ((minWidthDp + 30) / 70).coerceIn(1, maxCols)
         }
         val rows = chosen?.second?.coerceIn(1, maxRows) ?: if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && info.targetCellHeight > 0) {
             info.targetCellHeight.coerceIn(1, maxRows)
         } else {
-            ((info.minHeight + 30) / 70).coerceIn(1, maxRows.coerceAtMost(3))
+            ((minHeightDp + 30) / 70).coerceIn(1, maxRows.coerceAtMost(3))
         }
         viewModel.addWidgetToHome(
             appWidgetId = widgetId,
