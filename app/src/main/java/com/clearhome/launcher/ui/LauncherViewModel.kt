@@ -183,6 +183,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun launchApp(entry: AppEntry) {
+        if (entry.key == AppRepository.HORIZON_SETTINGS_KEY) {
+            openSettings()
+            return
+        }
         if (entry.isWorkProfile && workProfileState.value.isWorkProfilePaused) {
             showMessage("Work profile is paused. Turn on work apps to launch ${entry.label}.")
             return

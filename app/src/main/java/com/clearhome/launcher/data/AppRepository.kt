@@ -171,6 +171,22 @@ class AppRepository(
                 }
             }
 
+            // Inject a built-in "Horizon Settings" entry so users can always reach customization from the app list or pin it to Home/Dock
+            val horizonIcon = runCatching { context.packageManager.getApplicationIcon(context.packageName) }.getOrNull()
+            loaded.add(
+                AppEntry(
+                    key = HORIZON_SETTINGS_KEY,
+                    packageName = context.packageName,
+                    className = "HORIZON_SETTINGS",
+                    label = "Horizon Settings",
+                    userHandle = myUserHandle,
+                    userSerial = userManager.getSerialNumberForUser(myUserHandle),
+                    isWorkProfile = false,
+                    icon = horizonIcon,
+                    category = AppCategory.UTILITIES,
+                )
+            )
+
             loaded.sortWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
             _apps.value = loaded
         }
@@ -339,5 +355,9 @@ class AppRepository(
             expand.invoke(service)
             true
         }.getOrDefault(false)
+    }
+
+    companion object {
+        const val HORIZON_SETTINGS_KEY = "com.clearhome.launcher|HORIZON_SETTINGS|0"
     }
 }
