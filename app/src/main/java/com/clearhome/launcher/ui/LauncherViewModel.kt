@@ -700,14 +700,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         if (_openFolderId.value == itemId) _openFolderId.value = null
     }
 
-    fun moveHomeItemToCell(itemId: String, targetCol: Int, targetRow: Int) {
+    fun moveHomeItemToCell(itemId: String, targetCol: Int, targetRow: Int, targetPage: Int? = null) {
         val cfg = _config.value
         val item = cfg.homeItems.firstOrNull { it.id == itemId } ?: return
+        val destPage = (targetPage ?: item.page).coerceIn(0, (cfg.pageCount - 1).coerceAtLeast(0))
         val clampedCol = targetCol.coerceIn(0, (cfg.homeColumns - item.colSpan).coerceAtLeast(0))
         val clampedRow = targetRow.coerceIn(0, (cfg.homeRows - item.rowSpan).coerceAtLeast(0))
-        if (item.col == clampedCol && item.row == clampedRow) return
+        if (item.page == destPage && item.col == clampedCol && item.row == clampedRow) return
 
-        val othersOnPage = cfg.homeItems.filter { it.page == item.page && it.id != item.id }
+        val othersOnPage = cfg.homeItems.filter { it.page == destPage && it.id != item.id }
         val overlapping = othersOnPage.filter { other ->
             cellsOverlap(
                 clampedCol, clampedRow, item.colSpan, item.rowSpan,
@@ -753,7 +754,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }
         }
 
-        // If dragging a 1x1 Folder onto another single 1x1 item, swap them cleanly
+        // If dragging a 1x1 Folder onto another single 1x1 item, swap them cleanly (even across pages)
         if (overlapping.size == 1 && item.colSpan == 1 && item.rowSpan == 1) {
             val target = overlapping.first()
             if (target.colSpan == 1 && target.rowSpan == 1) {
@@ -761,8 +762,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     current.copy(
                         homeItems = current.homeItems.map { existing ->
                             when (existing.id) {
-                                item.id -> existing.withPosition(clampedCol, clampedRow)
-                                target.id -> existing.withPosition(item.col, item.row)
+                                item.id -> existing.withPageAndPosition(destPage, clampedCol, clampedRow)
+                                target.id -> existing.withPageAndPosition(item.page, item.col, item.row)
                                 else -> existing
                             }
                         }
@@ -772,16 +773,42 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }
         }
 
-        // Otherwise only move if the target cells are free
+        // Move if target cells are free
         if (overlapping.isEmpty()) {
             updateConfig { current ->
                 current.copy(
                     homeItems = current.homeItems.map { existing ->
-                        if (existing.id == item.id) existing.withPosition(clampedCol, clampedRow) else existing
+                        if (existing.id == item.id) existing.withPageAndPosition(destPage, clampedCol, clampedRow) else existing
                     }
                 )
             }
+            return
         }
+
+        // If dragging to another page and the exact cells overlap, snap to nearest free space on that page
+        if (destPage != item.page) {
+            val tempCfg = cfg.copy(homeItems = cfg.homeItems.filterNot { it.id == item.id })
+            val fallbackSlot = findFreeArea(tempCfg, destPage, item.colSpan, item.rowSpan)
+            if (fallbackSlot != null && fallbackSlot.first == destPage) {
+                updateConfig { current ->
+                    current.copy(
+                        homeItems = current.homeItems.map { existing ->
+                            if (existing.id == item.id) {
+                                existing.withPageAndPosition(fallbackSlot.first, fallbackSlot.second, fallbackSlot.third)
+                            } else existing
+                        }
+                    )
+                }
+            } else {
+                showMessage("Not enough space on that page")
+            }
+        }
+    }
+
+    private fun HomeItem.withPageAndPosition(page: Int, col: Int, row: Int): HomeItem = when (this) {
+        is HomeItem.AppShortcut -> copy(page = page, col = col, row = row)
+        is HomeItem.FolderItem -> copy(page = page, col = col, row = row)
+        is HomeItem.WidgetItem -> copy(page = page, col = col, row = row)
     }
 
     private fun HomeItem.withPosition(col: Int, row: Int): HomeItem = when (this) {

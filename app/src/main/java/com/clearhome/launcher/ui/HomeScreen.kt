@@ -13,6 +13,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DoNotDisturbOn
 import androidx.compose.material.icons.filled.OpenWith
@@ -148,6 +150,8 @@ fun HomeScreen(
     var resizingWidgetId by remember { mutableStateOf<String?>(null) }
     var draggingItem by remember { mutableStateOf<HomeItem?>(null) }
     var dragOffsetPx by remember { mutableStateOf(Offset.Zero) }
+    var dragFingerRoot by remember { mutableStateOf(Offset.Zero) }
+    var dragEdgeDirection by remember { mutableStateOf(0) } // -1 = left edge, 0 = none, +1 = right edge
     var dragTargetCell by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var dragTargetDockPos by remember { mutableStateOf<Int?>(null) }
     var isOverRemoveZone by remember { mutableStateOf(false) }
@@ -186,6 +190,23 @@ fun HomeScreen(
 
         LaunchedEffect(currentLogicalPage) {
             viewModel.setCurrentPage(currentLogicalPage)
+        }
+
+        // Auto-flip pages smoothly when dragging an app, folder, or widget near the left/right screen edge
+        LaunchedEffect(draggingItem?.id, dragEdgeDirection) {
+            if (draggingItem == null || dragEdgeDirection == 0) return@LaunchedEffect
+            while (draggingItem != null && dragEdgeDirection != 0) {
+                delay(450L)
+                val targetVirtual = pagerState.currentPage + dragEdgeDirection
+                val canFlip = useInfinite || (targetVirtual in 0 until pageCount)
+                if (canFlip) {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    pagerState.animateScrollToPage(targetVirtual)
+                } else {
+                    break
+                }
+                delay(350L)
+            }
         }
 
         // Wallpaper scrolling (on or off)
@@ -420,6 +441,7 @@ fun HomeScreen(
                 // Multi-page Home Grid (with customizable padding, infinite scrolling, hold-to-move & 4-side widget resize)
                 HorizontalPager(
                     state = pagerState,
+                    beyondViewportPageCount = pageCount.coerceIn(1, 5),
                     userScrollEnabled = draggingItem == null && draggingDockItem == null && resizingWidgetId == null && folderDragApp == null,
                     modifier = Modifier
                         .weight(1f)
@@ -446,7 +468,7 @@ fun HomeScreen(
                         val cellHeightPx = with(density) { cellHeight.toPx() }.coerceAtLeast(1f)
 
                         // Visual grid guide while dragging any item or resizing a widget
-                        val activeDrag = draggingItem?.takeIf { it.page == pageIndex }
+                        val activeDrag = draggingItem?.takeIf { pageIndex == currentLogicalPage }
                         val activeFolderDrag = folderDragApp?.takeIf { pageIndex == currentLogicalPage }
                         val activeDockDrag = draggingDockItem?.takeIf { pageIndex == currentLogicalPage }
                         val activeResizeWidget = resizingWidgetId?.let { id ->
@@ -550,10 +572,14 @@ fun HomeScreen(
                                     }
                                     .graphicsLayer {
                                         if (isBeingDragged) {
-                                            val dragScale = if (item is HomeItem.WidgetItem) 0.96f else 1.12f
-                                            scaleX = dragScale
-                                            scaleY = dragScale
-                                            alpha = 0.92f
+                                            if (item.page != currentLogicalPage) {
+                                                alpha = 0f
+                                            } else {
+                                                val dragScale = if (item is HomeItem.WidgetItem) 0.96f else 1.12f
+                                                scaleX = dragScale
+                                                scaleY = dragScale
+                                                alpha = 0.92f
+                                            }
                                         }
                                     }
                                     .pointerInput(item.id, item.col, item.row, config.homeColumns, config.homeRows, config.lockHomeLayout) {
@@ -578,6 +604,8 @@ fun HomeScreen(
                                                 menuOpened = false
                                                 isOverRemoveZone = false
                                                 fingerStartRoot = itemRootPos + localOffset
+                                                dragFingerRoot = fingerStartRoot
+                                                dragEdgeDirection = 0
                                                 draggingItem = item
                                                 dragOffsetPx = Offset.Zero
                                                 dragTargetCell = item.col to item.row
@@ -610,6 +638,7 @@ fun HomeScreen(
                                                     holdMenuJob?.cancel()
                                                 }
                                                 val fingerRoot = fingerStartRoot + dragOffsetPx
+                                                dragFingerRoot = fingerRoot
                                                 val rBounds = removeBarBoundsInRoot
                                                 val removeThresholdY = if (rBounds.bottom > 0f) {
                                                     rBounds.bottom + 36f
@@ -635,19 +664,50 @@ fun HomeScreen(
                                                     dragTargetDockPos = null
                                                 }
 
-                                                val tCol = (item.col + (dragOffsetPx.x / cellWidthPx).roundToInt())
-                                                    .coerceIn(0, (config.homeColumns - item.colSpan).coerceAtLeast(0))
-                                                val tRow = (item.row + (dragOffsetPx.y / cellHeightPx).roundToInt())
-                                                    .coerceIn(0, (config.homeRows - item.rowSpan).coerceAtLeast(0))
+                                                // Screen-edge page flip detection (left/right edge)
+                                                val gBounds = gridBoundsInRoot
+                                                val edgeZonePx = with(density) { 40.dp.toPx() }
+                                                if (moved && !nowOverRemove && dragTargetDockPos == null && gBounds.width > 0f) {
+                                                    val canGoLeft = useInfinite || pagerState.currentPage > 0
+                                                    val canGoRight = useInfinite || pagerState.currentPage < pageCount - 1
+                                                    dragEdgeDirection = when {
+                                                        canGoLeft && fingerRoot.x <= gBounds.left + edgeZonePx -> -1
+                                                        canGoRight && fingerRoot.x >= gBounds.right - edgeZonePx -> 1
+                                                        else -> 0
+                                                    }
+                                                } else {
+                                                    dragEdgeDirection = 0
+                                                }
+
+                                                // Compute target cell relative to active grid bounds (works across any page!)
+                                                val (tCol, tRow) = if (gBounds.width > 0f && gBounds.height > 0f) {
+                                                    val relX = (fingerRoot.x - gBounds.left).coerceIn(0f, gBounds.width)
+                                                    val relY = (fingerRoot.y - gBounds.top).coerceIn(0f, gBounds.height)
+                                                    val halfSpanX = (item.colSpan * cellWidthPx) / 2f
+                                                    val halfSpanY = (item.rowSpan * cellHeightPx) / 2f
+                                                    val c = ((relX - halfSpanX) / cellWidthPx).roundToInt()
+                                                        .coerceIn(0, (config.homeColumns - item.colSpan).coerceAtLeast(0))
+                                                    val r = ((relY - halfSpanY) / cellHeightPx).roundToInt()
+                                                        .coerceIn(0, (config.homeRows - item.rowSpan).coerceAtLeast(0))
+                                                    c to r
+                                                } else {
+                                                    val c = (item.col + (dragOffsetPx.x / cellWidthPx).roundToInt())
+                                                        .coerceIn(0, (config.homeColumns - item.colSpan).coerceAtLeast(0))
+                                                    val r = (item.row + (dragOffsetPx.y / cellHeightPx).roundToInt())
+                                                        .coerceIn(0, (config.homeRows - item.rowSpan).coerceAtLeast(0))
+                                                    c to r
+                                                }
                                                 dragTargetCell = tCol to tRow
                                             },
                                             onDragEnd = {
                                                 holdMenuJob?.cancel()
                                                 lastLongPressEndedMs = SystemClock.uptimeMillis()
+                                                dragEdgeDirection = 0
                                                 if (menuOpened) return@detectDragGesturesAfterLongPress
                                                 val target = dragTargetCell
                                                 val dockPos = dragTargetDockPos
                                                 val removeNow = isOverRemoveZone
+                                                val destPage = currentLogicalPage
                                                 draggingItem = null
                                                 dragOffsetPx = Offset.Zero
                                                 dragTargetCell = null
@@ -660,7 +720,12 @@ fun HomeScreen(
                                                 } else if (moved && dockPos != null) {
                                                     viewModel.moveHomeItemToDock(item.id, dockPos)
                                                 } else if (moved && target != null) {
-                                                    viewModel.moveHomeItemToCell(item.id, target.first, target.second)
+                                                    viewModel.moveHomeItemToCell(
+                                                        itemId = item.id,
+                                                        targetCol = target.first,
+                                                        targetRow = target.second,
+                                                        targetPage = destPage,
+                                                    )
                                                 } else if (!moved) {
                                                     selectedHomeItemForMenu = item
                                                 }
@@ -668,6 +733,7 @@ fun HomeScreen(
                                             onDragCancel = {
                                                 holdMenuJob?.cancel()
                                                 lastLongPressEndedMs = SystemClock.uptimeMillis()
+                                                dragEdgeDirection = 0
                                                 draggingItem = null
                                                 dragOffsetPx = Offset.Zero
                                                 dragTargetCell = null
@@ -1098,6 +1164,100 @@ fun HomeScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 6.dp),
                     )
+                }
+            }
+
+            // Glowing edge indicator when holding a dragged item at the left/right screen edge to flip pages
+            if (draggingItem != null && dragEdgeDirection != 0) {
+                Box(
+                    modifier = Modifier
+                        .align(if (dragEdgeDirection < 0) Alignment.CenterStart else Alignment.CenterEnd)
+                        .padding(horizontal = 4.dp)
+                        .width(10.dp)
+                        .height(140.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)),
+                )
+            }
+
+            // Floating cross-page preview once the dragged item moves onto a different page
+            val crossPageItem = draggingItem?.takeIf { it.page != currentLogicalPage }
+            if (crossPageItem != null) {
+                val previewWidthDp = if (crossPageItem is HomeItem.WidgetItem) 140.dp else (homeIconDp + 28.dp)
+                val previewHeightDp = if (crossPageItem is HomeItem.WidgetItem) 72.dp else (homeIconDp + 32.dp)
+                val halfW = with(density) { (previewWidthDp / 2).toPx() }
+                val halfH = with(density) { (previewHeightDp / 2).toPx() }
+                val statusBarTopPx = WindowInsets.statusBars.getTop(density)
+                Box(
+                    modifier = Modifier
+                        .offset {
+                            IntOffset(
+                                (dragFingerRoot.x - halfW).roundToInt(),
+                                (dragFingerRoot.y - statusBarTopPx - halfH).roundToInt(),
+                            )
+                        }
+                        .size(width = previewWidthDp, height = previewHeightDp)
+                        .zIndex(20f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    when (crossPageItem) {
+                        is HomeItem.AppShortcut -> {
+                            val app = appsByKey[crossPageItem.appKey]
+                            if (app != null) {
+                                AppIconTile(
+                                    entry = app,
+                                    labelOverride = crossPageItem.customLabel,
+                                    iconSize = homeIconDp,
+                                    iconShape = config.iconShape,
+                                    showLabel = config.showHomeLabels,
+                                    onWallpaper = true,
+                                    onClick = {},
+                                    onLongClick = null,
+                                )
+                            }
+                        }
+                        is HomeItem.FolderItem -> {
+                            val folderApps = crossPageItem.appKeys.mapNotNull { appsByKey[it] }
+                            FolderIconTile(
+                                name = crossPageItem.name,
+                                previewApps = folderApps,
+                                iconSize = homeIconDp,
+                                iconShape = config.iconShape,
+                                showLabel = config.showHomeLabels,
+                                onWallpaper = true,
+                                onClick = {},
+                                onLongClick = null,
+                            )
+                        }
+                        is HomeItem.WidgetItem -> {
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.90f),
+                                tonalElevation = 8.dp,
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Widgets,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = "Widget ${crossPageItem.colSpan}×${crossPageItem.rowSpan}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
