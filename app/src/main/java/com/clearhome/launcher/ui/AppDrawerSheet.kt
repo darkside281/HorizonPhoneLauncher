@@ -136,22 +136,54 @@ fun AppDrawerSheet(
         BadgeStyle.OFF
     } else config.badgeStyle
 
+    val isDrawerOpen by viewModel.isDrawerOpen.collectAsState()
     val focusRequester = remember { FocusRequester() }
     val gridState = rememberLazyGridState()
     val minimalListState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val dismissThresholdPx = with(density) { 110.dp.toPx() }
-    val pullOffsetY = remember { Animatable(0f) }
+    var pullTargetY by remember { mutableFloatStateOf(0f) }
+    var isActivelyPulling by remember { mutableStateOf(false) }
+    val pullOffsetY by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = pullTargetY,
+        animationSpec = if (isActivelyPulling) androidx.compose.animation.core.snap() else spring(),
+        label = "drawer_pull_offset",
+    )
 
-    val pullToDismissConnection = remember(gridState, dismissThresholdPx) {
+    // Always reset pull offset cleanly whenever the drawer opens (prevents getting stuck halfway down if reopened during exit)
+    LaunchedEffect(isDrawerOpen) {
+        if (isDrawerOpen) {
+            isActivelyPulling = false
+            pullTargetY = 0f
+        }
+    }
+
+    // Safety net: if a gesture is interrupted by a system event without fling/end, snap back cleanly
+    LaunchedEffect(pullTargetY, isActivelyPulling, gridState.isScrollInProgress, minimalListState.isScrollInProgress) {
+        if (pullTargetY > 0f && !gridState.isScrollInProgress && !minimalListState.isScrollInProgress) {
+            kotlinx.coroutines.delay(220L)
+            if (pullTargetY > 0f && !gridState.isScrollInProgress && !minimalListState.isScrollInProgress) {
+                isActivelyPulling = false
+                if (pullTargetY >= dismissThresholdPx) {
+                    pullTargetY = 0f
+                    onClose()
+                } else {
+                    pullTargetY = 0f
+                }
+            }
+        }
+    }
+
+    val pullToDismissConnection = remember(gridState, minimalListState, dismissThresholdPx, effectiveViewMode) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 // If user already started pulling drawer down and now drags back up, consume it first
-                if (pullOffsetY.value > 0f && available.y < 0f) {
-                    val next = (pullOffsetY.value + available.y).coerceAtLeast(0f)
-                    val consumedY = next - pullOffsetY.value
-                    scope.launch { pullOffsetY.snapTo(next) }
+                if (pullTargetY > 0f && available.y < 0f) {
+                    isActivelyPulling = true
+                    val next = (pullTargetY + available.y).coerceAtLeast(0f)
+                    val consumedY = next - pullTargetY
+                    pullTargetY = next
                     return Offset(0f, consumedY)
                 }
                 return Offset.Zero
@@ -169,32 +201,30 @@ fun AppDrawerSheet(
                     gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0
                 }
                 if (atTop && available.y > 0f && source == NestedScrollSource.UserInput) {
-                    val next = (pullOffsetY.value + available.y).coerceAtLeast(0f)
-                    scope.launch { pullOffsetY.snapTo(next) }
+                    isActivelyPulling = true
+                    pullTargetY = (pullTargetY + available.y).coerceAtLeast(0f)
                     return Offset(0f, available.y)
                 }
                 return Offset.Zero
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
-                if (pullOffsetY.value > 0f) {
-                    if (pullOffsetY.value >= dismissThresholdPx || available.y > 900f) {
-                        onClose()
-                    } else {
-                        pullOffsetY.animateTo(0f, spring())
-                    }
+                if (pullTargetY > 0f) {
+                    isActivelyPulling = false
+                    val shouldClose = pullTargetY >= dismissThresholdPx || available.y > 900f
+                    pullTargetY = 0f
+                    if (shouldClose) onClose()
                     return available
                 }
                 return Velocity.Zero
             }
 
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                if (pullOffsetY.value > 0f) {
-                    if (pullOffsetY.value >= dismissThresholdPx) {
-                        onClose()
-                    } else {
-                        pullOffsetY.animateTo(0f, spring())
-                    }
+                if (pullTargetY > 0f) {
+                    isActivelyPulling = false
+                    val shouldClose = pullTargetY >= dismissThresholdPx
+                    pullTargetY = 0f
+                    if (shouldClose) onClose()
                 }
                 return Velocity.Zero
             }
@@ -272,7 +302,7 @@ fun AppDrawerSheet(
         }
     }
 
-    val dragAlpha = (1f - (pullOffsetY.value / (dismissThresholdPx * 3.5f))).coerceIn(0.65f, 1f)
+    val dragAlpha = (1f - (pullOffsetY / (dismissThresholdPx * 3.5f))).coerceIn(0.65f, 1f)
     val drawerBaseBg = config.drawerBgTint.colorHex?.let { androidx.compose.ui.graphics.Color(it) }
         ?: MaterialTheme.colorScheme.surface
     val drawerAlpha = (config.drawerBgOpacityPercent.coerceIn(45, 100) / 100f)
@@ -280,10 +310,10 @@ fun AppDrawerSheet(
     Surface(
         modifier = modifier
             .fillMaxSize()
-            .offset { IntOffset(0, pullOffsetY.value.roundToInt()) }
+            .offset { IntOffset(0, pullOffsetY.roundToInt()) }
             .alpha(dragAlpha)
             .nestedScroll(pullToDismissConnection),
-        shape = if (pullOffsetY.value > 2f) RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp) else RoundedCornerShape(0.dp),
+        shape = if (pullOffsetY > 2f) RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp) else RoundedCornerShape(0.dp),
         color = drawerBaseBg.copy(alpha = drawerAlpha),
     ) {
         Column(
@@ -299,20 +329,18 @@ fun AppDrawerSheet(
                     .pointerInput(dismissThresholdPx) {
                         detectVerticalDragGestures(
                             onVerticalDrag = { _, dragAmount ->
-                                val next = (pullOffsetY.value + dragAmount).coerceAtLeast(0f)
-                                scope.launch { pullOffsetY.snapTo(next) }
+                                isActivelyPulling = true
+                                pullTargetY = (pullTargetY + dragAmount).coerceAtLeast(0f)
                             },
                             onDragEnd = {
-                                scope.launch {
-                                    if (pullOffsetY.value >= dismissThresholdPx) {
-                                        onClose()
-                                    } else {
-                                        pullOffsetY.animateTo(0f, spring())
-                                    }
-                                }
+                                isActivelyPulling = false
+                                val shouldClose = pullTargetY >= dismissThresholdPx
+                                pullTargetY = 0f
+                                if (shouldClose) onClose()
                             },
                             onDragCancel = {
-                                scope.launch { pullOffsetY.animateTo(0f, spring()) }
+                                isActivelyPulling = false
+                                pullTargetY = 0f
                             },
                         )
                     }
@@ -654,17 +682,18 @@ fun AppDrawerSheet(
                             .pointerInput(dismissThresholdPx) {
                                 detectVerticalDragGestures(
                                     onVerticalDrag = { _, dragAmount ->
-                                        val next = (pullOffsetY.value + dragAmount).coerceAtLeast(0f)
-                                        scope.launch { pullOffsetY.snapTo(next) }
+                                        isActivelyPulling = true
+                                        pullTargetY = (pullTargetY + dragAmount).coerceAtLeast(0f)
                                     },
                                     onDragEnd = {
-                                        scope.launch {
-                                            if (pullOffsetY.value >= dismissThresholdPx) onClose()
-                                            else pullOffsetY.animateTo(0f, spring())
-                                        }
+                                        isActivelyPulling = false
+                                        val shouldClose = pullTargetY >= dismissThresholdPx
+                                        pullTargetY = 0f
+                                        if (shouldClose) onClose()
                                     },
                                     onDragCancel = {
-                                        scope.launch { pullOffsetY.animateTo(0f, spring()) }
+                                        isActivelyPulling = false
+                                        pullTargetY = 0f
                                     },
                                 )
                             },
