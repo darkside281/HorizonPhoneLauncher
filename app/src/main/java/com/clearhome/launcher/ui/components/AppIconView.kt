@@ -28,7 +28,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -165,21 +168,9 @@ fun AppIconTile(
 
         if (showLabel) {
             Spacer(modifier = Modifier.height(4.dp))
-            Text(
+            AutoScalingAppLabel(
                 text = labelOverride ?: entry.label,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 11.sp,
-                    lineHeight = 13.sp,
-                    letterSpacing = 0.sp,
-                    color = if (onWallpaper) Color.White else MaterialTheme.colorScheme.onSurface,
-                    shadow = if (onWallpaper) {
-                        Shadow(color = Color.Black.copy(alpha = 0.75f), offset = Offset(0f, 1.5f), blurRadius = 4f)
-                    } else null,
-                ),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
+                onWallpaper = onWallpaper,
             )
         }
     }
@@ -287,24 +278,64 @@ fun FolderIconTile(
 
         if (showLabel) {
             Spacer(modifier = Modifier.height(4.dp))
-            Text(
+            AutoScalingAppLabel(
                 text = name,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 11.sp,
-                    lineHeight = 13.sp,
-                    letterSpacing = 0.sp,
-                    color = if (onWallpaper) Color.White else MaterialTheme.colorScheme.onSurface,
-                    shadow = if (onWallpaper) {
-                        Shadow(color = Color.Black.copy(alpha = 0.75f), offset = Offset(0f, 1.5f), blurRadius = 4f)
-                    } else null,
-                ),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
+                onWallpaper = onWallpaper,
             )
         }
     }
+}
+
+@Composable
+private fun AutoScalingAppLabel(
+    text: String,
+    onWallpaper: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val trimmed = text.trim()
+    val isSingleWord = !trimmed.contains(' ') && !trimmed.contains('-') && !trimmed.contains('\n')
+    var fontSizeSp by remember(trimmed) { mutableFloatStateOf(11f) }
+    val minFontSizeSp = if (isSingleWord) 7.5f else 8.0f
+
+    Text(
+        text = trimmed,
+        style = MaterialTheme.typography.labelSmall.copy(
+            fontSize = fontSizeSp.sp,
+            lineHeight = (fontSizeSp + 2f).sp,
+            letterSpacing = if (fontSizeSp < 10f) (-0.2f).sp else 0.sp,
+            color = if (onWallpaper) Color.White else MaterialTheme.colorScheme.onSurface,
+            shadow = if (onWallpaper) {
+                Shadow(color = Color.Black.copy(alpha = 0.75f), offset = Offset(0f, 1.5f), blurRadius = 4f)
+            } else null,
+        ),
+        maxLines = if (isSingleWord) 1 else 2,
+        softWrap = !isSingleWord,
+        overflow = TextOverflow.Ellipsis,
+        textAlign = TextAlign.Center,
+        onTextLayout = { result ->
+            if (fontSizeSp <= minFontSizeSp) return@Text
+            val needsShrink = if (isSingleWord) {
+                result.didOverflowWidth || result.hasVisualOverflow
+            } else {
+                var splitMidWord = false
+                if (result.lineCount >= 2) {
+                    val line2Start = result.getLineStart(1)
+                    if (line2Start > 0 && line2Start < trimmed.length) {
+                        val prevChar = trimmed[line2Start - 1]
+                        val currChar = trimmed[line2Start]
+                        if (prevChar.isLetterOrDigit() && currChar.isLetterOrDigit()) {
+                            splitMidWord = true
+                        }
+                    }
+                }
+                splitMidWord
+            }
+            if (needsShrink) {
+                fontSizeSp = (fontSizeSp - 0.5f).coerceAtLeast(minFontSizeSp)
+            }
+        },
+        modifier = modifier.fillMaxWidth(),
+    )
 }
 
 @Composable
