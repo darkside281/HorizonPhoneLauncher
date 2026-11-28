@@ -168,6 +168,7 @@ fun SettingsScreen(
     onOpenAccessibilitySettings: () -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
+    onImportOtherLauncherBackup: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -187,6 +188,8 @@ fun SettingsScreen(
     var showHiddenAppsDialog by remember { mutableStateOf(false) }
     var showFocusAppsDialog by remember { mutableStateOf(false) }
     var showResetConfirm by remember { mutableStateOf(false) }
+    var showImportLauncherDialog by remember { mutableStateOf(false) }
+    var importLauncherStatus by remember { mutableStateOf<String?>(null) }
 
     // Back button returns from sub-page to Settings Hub first
     BackHandler(enabled = activeSubPage != null) {
@@ -569,6 +572,34 @@ fun SettingsScreen(
                     }
 
                     SettingsPage.BACKUP -> {
+                        item {
+                            SettingsGroupCard(title = "Import from Another Launcher") {
+                                Text(
+                                    text = "Bring over your home screen apps, folders, and dock from a backup file exported by another Android launcher (.zip, .db, .xml, or .json), or scan installed home apps.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                FilledTonalButton(
+                                    onClick = onImportOtherLauncherBackup,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Icon(Icons.Default.Restore, contentDescription = null)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Import Launcher Backup File")
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        importLauncherStatus = null
+                                        showImportLauncherDialog = true
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Icon(Icons.Default.Home, contentDescription = null)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Scan Installed Launchers")
+                                }
+                            }
+                        }
                         item {
                             SettingsGroupCard(title = "Local JSON Backup") {
                                 Text(
@@ -1256,6 +1287,68 @@ fun SettingsScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showHiddenAppsDialog = false }) { Text("Done") }
+            },
+        )
+    }
+
+    // Import from Installed Launchers Dialog
+    if (showImportLauncherDialog) {
+        val detectedLaunchers = remember { viewModel.detectInstalledLaunchers() }
+        AlertDialog(
+            onDismissRequest = { showImportLauncherDialog = false },
+            title = { Text("Import from Installed Launcher") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (detectedLaunchers.isEmpty()) {
+                        Text(
+                            text = "No other home screen launchers were detected on this device. You can still import a backup file exported from another launcher.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    } else {
+                        Text(
+                            text = "Tap an installed home app to check if Android allows direct layout import. Most system launchers restrict direct database access — if blocked, export a backup file from that launcher and use 'Import Backup File'.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        detectedLaunchers.forEach { launcher ->
+                            FilledTonalButton(
+                                onClick = {
+                                    importLauncherStatus = "Checking ${launcher.label}..."
+                                    viewModel.tryDirectImportFromLauncher(launcher) { success, msg ->
+                                        if (success) {
+                                            showImportLauncherDialog = false
+                                        } else {
+                                            importLauncherStatus = msg
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(launcher.label)
+                            }
+                        }
+                    }
+                    importLauncherStatus?.let { status ->
+                        Text(
+                            text = status,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                FilledTonalButton(
+                    onClick = {
+                        showImportLauncherDialog = false
+                        onImportOtherLauncherBackup()
+                    },
+                ) {
+                    Text("Import Backup File")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showImportLauncherDialog = false }) { Text("Close") }
             },
         )
     }

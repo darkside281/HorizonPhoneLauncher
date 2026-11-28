@@ -865,6 +865,78 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun exportBackupJson(): String = configStore.exportBackupJson(_config.value)
 
+    fun detectInstalledLaunchers(): List<com.clearhome.launcher.data.DetectedLauncher> {
+        return com.clearhome.launcher.data.LauncherImporter.detectInstalledLaunchers(getApplication())
+    }
+
+    fun tryDirectImportFromLauncher(
+        launcher: com.clearhome.launcher.data.DetectedLauncher,
+        onResult: (Boolean, String) -> Unit,
+    ) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val result = com.clearhome.launcher.data.LauncherImporter.tryDirectImport(
+                context = getApplication(),
+                launcher = launcher,
+                installedApps = allApps.value,
+            )
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                result.onSuccess { layout ->
+                    val summary = applyImportedLayout(layout)
+                    showMessage(summary)
+                    onResult(true, summary)
+                }.onFailure { err ->
+                    val msg = err.message ?: "Could not import directly from ${launcher.label}"
+                    onResult(false, msg)
+                }
+            }
+        }
+    }
+
+    fun importFromLauncherBackupUri(uri: android.net.Uri) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val result = com.clearhome.launcher.data.LauncherImporter.importFromBackupUri(
+                context = getApplication(),
+                uri = uri,
+                installedApps = allApps.value,
+            )
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                result.onSuccess { layout ->
+                    val summary = applyImportedLayout(layout)
+                    showMessage(summary)
+                }.onFailure { err ->
+                    showMessage(err.message ?: "Could not import launcher backup file")
+                }
+            }
+        }
+    }
+
+    private fun applyImportedLayout(layout: com.clearhome.launcher.data.ImportedLayout): String {
+        val nextConfig = if (layout.fullConfig != null) {
+            layout.fullConfig
+        } else {
+            val cur = _config.value
+            // Preserve existing widgets on home screen if any, replace apps & folders with imported layout
+            cur.copy(
+                homeColumns = layout.suggestedColumns.coerceIn(4, 6),
+                homeRows = layout.suggestedRows.coerceIn(4, 7),
+                pageCount = layout.pageCount.coerceIn(2, 7),
+                dockColumns = layout.suggestedDockColumns.coerceIn(4, 6),
+                homeItems = layout.homeItems,
+                dockItems = if (layout.dockItems.isNotEmpty()) layout.dockItems else cur.dockItems,
+                isInitialized = true,
+            )
+        }
+        _config.value = nextConfig
+        configStore.save(nextConfig)
+        val parts = buildList {
+            if (layout.importedAppsCount > 0) add("${layout.importedAppsCount} apps")
+            if (layout.importedFoldersCount > 0) add("${layout.importedFoldersCount} folders")
+            if (layout.importedDockCount > 0) add("${layout.importedDockCount} dock items")
+        }
+        val detail = if (parts.isEmpty()) "layout" else parts.joinToString(", ")
+        return "Imported $detail from ${layout.sourceLabel}"
+    }
+
     fun importBackupJson(rawJson: String): Boolean {
         val result = configStore.importBackupJson(rawJson)
         return result.fold(

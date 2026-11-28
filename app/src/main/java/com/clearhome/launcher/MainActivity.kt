@@ -138,6 +138,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val importOtherLauncherBackup = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        viewModel.importFromLauncherBackupUri(uri)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -271,6 +278,7 @@ class MainActivity : ComponentActivity() {
                             onOpenAccessibilitySettings = { openSystemSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS) },
                             onExportBackup = { exportBackupLauncher.launch("horizon-phone-backup.json") },
                             onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "text/plain")) },
+                            onImportOtherLauncherBackup = { importOtherLauncherBackup.launch(arrayOf("*/*")) },
                         )
                     }
 
