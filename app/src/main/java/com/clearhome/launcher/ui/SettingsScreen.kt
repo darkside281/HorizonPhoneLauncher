@@ -274,19 +274,19 @@ fun SettingsScreen(
                                     label = "Columns",
                                     value = config.homeColumns,
                                     range = 3..7,
-                                    onValueChange = { c -> viewModel.updateConfig { it.copy(homeColumns = c) } },
+                                    onValueChange = { c -> viewModel.updateGridDimensions(columns = c) },
                                 )
                                 SettingsSliderRow(
                                     label = "Rows",
                                     value = config.homeRows,
                                     range = 4..8,
-                                    onValueChange = { r -> viewModel.updateConfig { it.copy(homeRows = r) } },
+                                    onValueChange = { r -> viewModel.updateGridDimensions(rows = r) },
                                 )
                                 SettingsSliderRow(
                                     label = "Home Pages",
                                     value = config.pageCount,
                                     range = 1..6,
-                                    onValueChange = { p -> viewModel.updateConfig { it.copy(pageCount = p) } },
+                                    onValueChange = { p -> viewModel.updateGridDimensions(pageCount = p) },
                                 )
                                 HorizontalDivider()
                                 SettingsActionRow(

@@ -291,7 +291,8 @@ fun AppDrawerSheet(
                 for (m in fallbackMatchers) {
                     if (combined.size >= config.drawerColumns) break
                     val match = activeList.firstOrNull { app ->
-                        app !in combined && (
+                        app !in combined &&
+                            app.key != com.clearhome.launcher.data.AppRepository.HORIZON_SETTINGS_KEY && (
                             app.packageName.contains(m, ignoreCase = true) ||
                                 app.label.contains(m, ignoreCase = true)
                             )
@@ -1096,27 +1097,29 @@ fun AppDrawerSheet(
                         Spacer(Modifier.width(8.dp))
                         Text("Hide from App Drawer")
                     }
-                    OutlinedButton(
-                        onClick = {
-                            viewModel.appRepository.openAppInfo(app)
-                            contextMenuApp = null
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Default.Info, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("App Info")
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            viewModel.appRepository.requestUninstall(app)
-                            contextMenuApp = null
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Default.Delete, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Uninstall")
+                    if (app.key != com.clearhome.launcher.data.AppRepository.HORIZON_SETTINGS_KEY) {
+                        OutlinedButton(
+                            onClick = {
+                                viewModel.appRepository.openAppInfo(app)
+                                contextMenuApp = null
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(Icons.Default.Info, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("App Info")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                viewModel.appRepository.requestUninstall(app)
+                                contextMenuApp = null
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(Icons.Default.Delete, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Uninstall")
+                        }
                     }
                 }
             },

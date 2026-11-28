@@ -390,8 +390,9 @@ object LauncherImporter {
                             }
                             "favorite", "shortcut", "app" -> {
                                 val containerAttr = attr("container")?.toIntOrNull()
+                                val folderId = activeFolderId
                                 val container = when {
-                                    activeFolderId != null -> activeFolderId!!.toInt()
+                                    folderId != null -> folderId.toInt()
                                     containerAttr != null -> containerAttr
                                     inHotseat -> CONTAINER_HOTSEAT
                                     else -> CONTAINER_DESKTOP

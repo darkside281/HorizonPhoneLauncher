@@ -111,7 +111,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     private fun seedInitialLayout(apps: List<AppEntry>) {
-        val personalApps = apps.filter { !it.isWorkProfile }
+        val personalApps = apps.filter { !it.isWorkProfile && it.key != AppRepository.HORIZON_SETTINGS_KEY }
         val preferredDockMatchers = listOf("dialer", "phone", "messaging", "messages", "chrome", "browser", "camera", "settings")
         val dockSelected = mutableListOf<AppEntry>()
         for (matcher in preferredDockMatchers) {
@@ -165,6 +165,39 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val updated = transform(_config.value)
         _config.value = updated
         configStore.save(updated)
+    }
+
+    fun updateGridDimensions(columns: Int? = null, rows: Int? = null, pageCount: Int? = null) {
+        updateConfig { cfg ->
+            val nextCols = (columns ?: cfg.homeColumns).coerceIn(3, 7)
+            val nextRows = (rows ?: cfg.homeRows).coerceIn(4, 8)
+            val nextPages = (pageCount ?: cfg.pageCount).coerceIn(1, 6)
+            val resizedBase = cfg.copy(homeColumns = nextCols, homeRows = nextRows, pageCount = nextPages, homeItems = emptyList())
+            val placed = mutableListOf<HomeItem>()
+            for (item in cfg.homeItems) {
+                val cSpan = item.colSpan.coerceIn(1, nextCols)
+                val rSpan = item.rowSpan.coerceIn(1, nextRows)
+                val p = item.page.coerceIn(0, nextPages - 1)
+                val c = item.col.coerceIn(0, (nextCols - cSpan).coerceAtLeast(0))
+                val r = item.row.coerceIn(0, (nextRows - rSpan).coerceAtLeast(0))
+                val collides = placed.any { other ->
+                    other.page == p && cellsOverlap(c, r, cSpan, rSpan, other.col, other.row, other.colSpan, other.rowSpan)
+                }
+                val (finalP, finalC, finalR) = if (!collides) {
+                    Triple(p, c, r)
+                } else {
+                    findFreeArea(resizedBase.copy(homeItems = placed), p, cSpan, rSpan) ?: Triple(p, c, r)
+                }
+                placed.add(
+                    when (item) {
+                        is HomeItem.AppShortcut -> item.copy(page = finalP, col = finalC, row = finalR)
+                        is HomeItem.FolderItem -> item.copy(page = finalP, col = finalC, row = finalR)
+                        is HomeItem.WidgetItem -> item.copy(page = finalP, col = finalC, row = finalR, colSpan = cSpan, rowSpan = rSpan)
+                    }
+                )
+            }
+            resizedBase.copy(homeItems = placed)
+        }
     }
 
     fun setCurrentPage(page: Int) {

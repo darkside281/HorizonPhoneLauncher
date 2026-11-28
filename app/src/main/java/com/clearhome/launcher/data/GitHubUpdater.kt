@@ -117,23 +117,39 @@ object GitHubUpdater {
             val outFile = File(updatesDir, "HorizonPhoneLauncher-update.apk")
             if (outFile.exists()) outFile.delete()
 
-            val connection = (URL(release.apkDownloadUrl).openConnection() as HttpURLConnection).apply {
-                instanceFollowRedirects = true
-                connectTimeout = 15_000
-                readTimeout = 30_000
-                setRequestProperty("User-Agent", "HorizonPhoneLauncher")
+            var currentUrl = release.apkDownloadUrl
+            var connection: HttpURLConnection? = null
+            var hops = 0
+            while (hops < 5) {
+                val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                    instanceFollowRedirects = false
+                    connectTimeout = 15_000
+                    readTimeout = 30_000
+                    setRequestProperty("User-Agent", "HorizonPhoneLauncher")
+                }
+                val code = conn.responseCode
+                if (code in listOf(301, 302, 303, 307, 308)) {
+                    val location = conn.getHeaderField("Location")
+                    conn.disconnect()
+                    if (location.isNullOrBlank()) throw IllegalStateException("Redirect missing Location")
+                    currentUrl = URL(URL(currentUrl), location).toString()
+                    hops++
+                } else {
+                    if (code !in 200..299) {
+                        conn.disconnect()
+                        throw IllegalStateException("Download failed (HTTP $code)")
+                    }
+                    connection = conn
+                    break
+                }
             }
+            val activeConn = connection ?: throw IllegalStateException("Too many redirects")
 
-            val code = connection.responseCode
-            if (code !in 200..299) {
-                throw IllegalStateException("Download failed (HTTP $code)")
-            }
-
-            val totalBytes = connection.contentLengthLong.takeIf { it > 0L } ?: release.apkSizeBytes
+            val totalBytes = activeConn.contentLengthLong.takeIf { it > 0L } ?: release.apkSizeBytes
             var downloaded = 0L
             var lastReported = -1
 
-            connection.inputStream.use { input ->
+            activeConn.inputStream.use { input ->
                 outFile.outputStream().use { output ->
                     val buffer = ByteArray(16 * 1024)
                     while (true) {
@@ -151,7 +167,7 @@ object GitHubUpdater {
                     }
                 }
             }
-            connection.disconnect()
+            activeConn.disconnect()
             onProgress(100)
             outFile
         }

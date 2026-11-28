@@ -924,11 +924,14 @@ fun HomeScreen(
                             .padding(horizontal = 12.dp, vertical = 8.dp)
                             .onGloballyPositioned { coords -> dockBoundsInRoot = coords.boundsInRoot() },
                         shape = RoundedCornerShape(28.dp),
-                        color = when {
-                            config.transparentDock && !isAnyDragging -> Color.Transparent
-                            config.transparentDock && isAnyDragging -> MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.35f)
-                            config.dockBgTint.colorHex != null -> Color(config.dockBgTint.colorHex!!).copy(alpha = 0.86f)
-                            else -> MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.78f)
+                        color = run {
+                            val dockTintHex = config.dockBgTint.colorHex
+                            when {
+                                config.transparentDock && !isAnyDragging -> Color.Transparent
+                                config.transparentDock && isAnyDragging -> MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.35f)
+                                dockTintHex != null -> Color(dockTintHex).copy(alpha = 0.86f)
+                                else -> MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.78f)
+                            }
                         },
                         tonalElevation = if (config.transparentDock && !isAnyDragging) 0.dp else 6.dp,
                     ) {
