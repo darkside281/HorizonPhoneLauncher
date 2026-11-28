@@ -175,6 +175,7 @@ fun SettingsScreen(
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
     onImportOtherLauncherBackup: () -> Unit,
+    onOpenWallpaperPicker: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -947,6 +948,12 @@ fun SettingsScreen(
 
                             item {
                                 SettingsGroupCard(title = "Surfaces, Dimming & Status Bar") {
+                                    SettingsActionRow(
+                                        title = "Horizon Wallpaper Picker",
+                                        value = "Browse & Set",
+                                        onClick = onOpenWallpaperPicker,
+                                    )
+                                    HorizontalDivider()
                                     SettingsRangeSliderRow(
                                         label = "Wallpaper Dimming",
                                         value = config.wallpaperDimPercent,

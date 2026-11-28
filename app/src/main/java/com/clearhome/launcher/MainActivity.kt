@@ -41,7 +41,10 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.clearhome.launcher.ui.WallpaperPickerDialog
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -222,6 +225,7 @@ class MainActivity : ComponentActivity() {
                 val drawerAutoFocus by viewModel.drawerAutoFocusSearch.collectAsState()
                 val isSettingsOpen by viewModel.isSettingsOpen.collectAsState()
                 val openFolderId by viewModel.openFolderId.collectAsState()
+                var showWallpaperPicker by remember { androidx.compose.runtime.mutableStateOf(false) }
                 val snackbarHostState = remember { SnackbarHostState() }
 
                 LaunchedEffect(Unit) {
@@ -248,7 +252,7 @@ class MainActivity : ComponentActivity() {
                             appWidgetHost = appWidgetHost,
                             appWidgetManager = appWidgetManager,
                             onSelectWidgetProvider = { info, cols, rows -> bindSelectedWidget(info, cols, rows) },
-                            onOpenWallpaperPicker = { openWallpaperPicker() },
+                            onOpenWallpaperPicker = { showWallpaperPicker = true },
                             onDeleteWidgetId = { id -> appWidgetHost.deleteAppWidgetId(id) },
                         )
                     }
@@ -279,6 +283,15 @@ class MainActivity : ComponentActivity() {
                             onExportBackup = { exportBackupLauncher.launch("horizon-phone-backup.json") },
                             onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "text/plain")) },
                             onImportOtherLauncherBackup = { importOtherLauncherBackup.launch(arrayOf("*/*")) },
+                            onOpenWallpaperPicker = { showWallpaperPicker = true },
+                        )
+                    }
+
+                    if (showWallpaperPicker) {
+                        WallpaperPickerDialog(
+                            onOpenSystemWallpaperPicker = { openWallpaperPicker() },
+                            onWallpaperApplied = { msg -> viewModel.showMessage(msg) },
+                            onDismiss = { showWallpaperPicker = false },
                         )
                     }
 
