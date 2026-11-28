@@ -166,7 +166,6 @@ fun AppDrawerSheet(
             if (pullTargetY > 0f && !gridState.isScrollInProgress && !minimalListState.isScrollInProgress) {
                 isActivelyPulling = false
                 if (pullTargetY >= dismissThresholdPx) {
-                    pullTargetY = 0f
                     onClose()
                 } else {
                     pullTargetY = 0f
@@ -212,8 +211,11 @@ fun AppDrawerSheet(
                 if (pullTargetY > 0f) {
                     isActivelyPulling = false
                     val shouldClose = pullTargetY >= dismissThresholdPx || available.y > 900f
-                    pullTargetY = 0f
-                    if (shouldClose) onClose()
+                    if (shouldClose) {
+                        onClose()
+                    } else {
+                        pullTargetY = 0f
+                    }
                     return available
                 }
                 return Velocity.Zero
@@ -223,8 +225,11 @@ fun AppDrawerSheet(
                 if (pullTargetY > 0f) {
                     isActivelyPulling = false
                     val shouldClose = pullTargetY >= dismissThresholdPx
-                    pullTargetY = 0f
-                    if (shouldClose) onClose()
+                    if (shouldClose) {
+                        onClose()
+                    } else {
+                        pullTargetY = 0f
+                    }
                 }
                 return Velocity.Zero
             }
@@ -335,8 +340,7 @@ fun AppDrawerSheet(
                             onDragEnd = {
                                 isActivelyPulling = false
                                 val shouldClose = pullTargetY >= dismissThresholdPx
-                                pullTargetY = 0f
-                                if (shouldClose) onClose()
+                                if (shouldClose) onClose() else pullTargetY = 0f
                             },
                             onDragCancel = {
                                 isActivelyPulling = false
@@ -688,8 +692,7 @@ fun AppDrawerSheet(
                                     onDragEnd = {
                                         isActivelyPulling = false
                                         val shouldClose = pullTargetY >= dismissThresholdPx
-                                        pullTargetY = 0f
-                                        if (shouldClose) onClose()
+                                        if (shouldClose) onClose() else pullTargetY = 0f
                                     },
                                     onDragCancel = {
                                         isActivelyPulling = false
