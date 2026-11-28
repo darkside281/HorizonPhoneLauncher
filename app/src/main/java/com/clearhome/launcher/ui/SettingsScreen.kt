@@ -101,6 +101,8 @@ import com.clearhome.launcher.model.WidgetCornerStyle
 import com.clearhome.launcher.service.ClearHomeAccessibilityService
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import com.clearhome.launcher.service.ClearHomeNotificationListener
 import com.clearhome.launcher.ui.components.toComposeShape
@@ -2413,7 +2415,7 @@ private fun AboutScreen(
         modifier = modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
-                title = { Text("About") },
+                title = { Text("About & Updates") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -2426,6 +2428,7 @@ private fun AboutScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
