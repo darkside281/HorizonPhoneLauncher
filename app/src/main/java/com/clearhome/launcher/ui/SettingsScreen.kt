@@ -100,6 +100,7 @@ import com.clearhome.launcher.model.ThemeMode
 import com.clearhome.launcher.model.WidgetCornerStyle
 import com.clearhome.launcher.service.ClearHomeAccessibilityService
 import com.clearhome.launcher.service.ClearHomeNotificationListener
+import com.clearhome.launcher.ui.components.toComposeShape
 import kotlin.math.roundToInt
 
 private enum class SettingsPage(
@@ -180,6 +181,7 @@ fun SettingsScreen(
     val a11yGranted = ClearHomeAccessibilityService.isEnabled(context)
 
     var selectedBottomTab by remember { mutableIntStateOf(0) } // 0 = Settings, 1 = Appearance
+    var appearancePreviewMode by remember { mutableIntStateOf(0) } // 0 = Home, 1 = Drawer
     var activeSubPage by remember { mutableStateOf<SettingsPage?>(null) }
     var searchQuery by remember { mutableStateOf("") }
 
@@ -811,179 +813,244 @@ fun SettingsScreen(
                         }
                     }
                 } else {
-                    // Unique Horizon "Appearance" Tab
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        // Live Horizon Appearance Preview Card
-                        item {
+                    // Unique Horizon "Appearance" Tab — Pinned Live Preview stays visible while scrolling settings!
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                        ) {
                             HorizonStylePreviewCard(
-                                searchBarPlacement = config.searchBarPlacement,
-                                pageIndicatorStyle = config.pageIndicatorStyle,
-                                showDock = config.showDock,
-                                transparentDock = config.transparentDock,
-                                iconSize = config.iconSize,
+                                config = config,
+                                previewMode = appearancePreviewMode,
+                                onPreviewModeChange = { appearancePreviewMode = it },
                             )
                         }
 
-                        // Theme Mode & Home Layout Style
-                        item {
-                            SettingsGroupCard(title = "Theme & Layout Style") {
-                                SettingsActionRow(
-                                    title = "Home Layout Mode",
-                                    value = config.homeLayoutMode.displayName,
-                                    onClick = { homeChoiceDialog = "homeLayoutMode" },
-                                )
-                                HorizontalDivider()
-                                SettingsActionRow(
-                                    title = "App Theme",
-                                    value = config.themeMode.displayName,
-                                    onClick = { homeChoiceDialog = "themeMode" },
-                                )
-                                Text(
-                                    text = "Choose Classic Grid or Minimal List, and System, Light, Dark, or pure OLED Black.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                        LazyColumn(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            // Theme Mode & Home Layout Style
+                            item {
+                                SettingsGroupCard(title = "Theme & Layout Style") {
+                                    SettingsActionRow(
+                                        title = "Home Layout Mode",
+                                        value = config.homeLayoutMode.displayName,
+                                        onClick = {
+                                            appearancePreviewMode = 0
+                                            homeChoiceDialog = "homeLayoutMode"
+                                        },
+                                    )
+                                    HorizontalDivider()
+                                    SettingsActionRow(
+                                        title = "App Theme",
+                                        value = config.themeMode.displayName,
+                                        onClick = { homeChoiceDialog = "themeMode" },
+                                    )
+                                    Text(
+                                        text = "Choose Classic Grid or Minimal List, and System, Light, Dark, or pure OLED Black.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
-                        }
 
-                        item {
-                            SettingsGroupCard(title = "Icon Shape, Scaling & Labels") {
-                                SettingsActionRow(
-                                    title = "Adaptive Icon Shape",
-                                    value = config.iconShape.displayName,
-                                    onClick = { homeChoiceDialog = "iconShape" },
-                                )
-                                HorizontalDivider()
-                                SettingsPercentSliderRow(
-                                    label = "Home & Dock Icon Scale",
-                                    percent = config.homeIconScalePercent,
-                                    onPercentChange = { pct -> viewModel.updateConfig { it.copy(homeIconScalePercent = pct) } },
-                                )
-                                SettingsPercentSliderRow(
-                                    label = "App Drawer Icon Scale",
-                                    percent = config.drawerIconScalePercent,
-                                    onPercentChange = { pct -> viewModel.updateConfig { it.copy(drawerIconScalePercent = pct) } },
-                                )
-                                HorizontalDivider()
-                                SettingsSwitchRow(
-                                    title = "Home Screen Labels",
-                                    checked = config.showHomeLabels,
-                                    onCheckedChange = { show -> viewModel.updateConfig { it.copy(showHomeLabels = show) } },
-                                )
-                                SettingsSwitchRow(
-                                    title = "Dock Labels",
-                                    checked = config.showDockLabels,
-                                    onCheckedChange = { show -> viewModel.updateConfig { it.copy(showDockLabels = show) } },
-                                )
-                                SettingsSwitchRow(
-                                    title = "App Drawer Labels",
-                                    checked = config.showDrawerLabels,
-                                    onCheckedChange = { show -> viewModel.updateConfig { it.copy(showDrawerLabels = show) } },
-                                )
+                            item {
+                                SettingsGroupCard(title = "Icon Shape, Scaling & Labels") {
+                                    SettingsActionRow(
+                                        title = "Adaptive Icon Shape",
+                                        value = config.iconShape.displayName,
+                                        onClick = { homeChoiceDialog = "iconShape" },
+                                    )
+                                    HorizontalDivider()
+                                    SettingsPercentSliderRow(
+                                        label = "Home & Dock Icon Scale",
+                                        percent = config.homeIconScalePercent,
+                                        onPercentChange = { pct ->
+                                            appearancePreviewMode = 0
+                                            viewModel.updateConfig { it.copy(homeIconScalePercent = pct) }
+                                        },
+                                    )
+                                    SettingsPercentSliderRow(
+                                        label = "App Drawer Icon Scale",
+                                        percent = config.drawerIconScalePercent,
+                                        onPercentChange = { pct ->
+                                            appearancePreviewMode = 1
+                                            viewModel.updateConfig { it.copy(drawerIconScalePercent = pct) }
+                                        },
+                                    )
+                                    HorizontalDivider()
+                                    SettingsSwitchRow(
+                                        title = "Home Screen Labels",
+                                        checked = config.showHomeLabels,
+                                        onCheckedChange = { show ->
+                                            appearancePreviewMode = 0
+                                            viewModel.updateConfig { it.copy(showHomeLabels = show) }
+                                        },
+                                    )
+                                    SettingsSwitchRow(
+                                        title = "Dock Labels",
+                                        checked = config.showDockLabels,
+                                        onCheckedChange = { show ->
+                                            appearancePreviewMode = 0
+                                            viewModel.updateConfig { it.copy(showDockLabels = show) }
+                                        },
+                                    )
+                                    SettingsSwitchRow(
+                                        title = "App Drawer Labels",
+                                        checked = config.showDrawerLabels,
+                                        onCheckedChange = { show ->
+                                            appearancePreviewMode = 1
+                                            viewModel.updateConfig { it.copy(showDrawerLabels = show) }
+                                        },
+                                    )
+                                }
                             }
-                        }
 
-                        item {
-                            SettingsGroupCard(title = "Surfaces, Dimming & Status Bar") {
-                                SettingsRangeSliderRow(
-                                    label = "Wallpaper Dimming",
-                                    value = config.wallpaperDimPercent,
-                                    range = 0..65,
-                                    step = 5,
-                                    suffix = "%",
-                                    onValueChange = { pct -> viewModel.updateConfig { it.copy(wallpaperDimPercent = pct) } },
-                                )
-                                HorizontalDivider()
-                                SettingsActionRow(
-                                    title = "Status Bar & Nav Icons",
-                                    value = config.statusBarIconMode.displayName,
-                                    onClick = { homeChoiceDialog = "statusBarMode" },
-                                )
-                                HorizontalDivider()
-                                SettingsActionRow(
-                                    title = "App Drawer Background",
-                                    value = config.drawerBgTint.displayName,
-                                    onClick = { homeChoiceDialog = "drawerBgTint" },
-                                )
-                                SettingsRangeSliderRow(
-                                    label = "App Drawer Opacity",
-                                    value = config.drawerBgOpacityPercent,
-                                    range = 45..100,
-                                    step = 5,
-                                    suffix = "%",
-                                    onValueChange = { pct -> viewModel.updateConfig { it.copy(drawerBgOpacityPercent = pct) } },
-                                )
-                                HorizontalDivider()
-                                SettingsActionRow(
-                                    title = "Dock Background Tint",
-                                    value = config.dockBgTint.displayName,
-                                    onClick = { homeChoiceDialog = "dockBgTint" },
-                                )
-                                HorizontalDivider()
-                                SettingsActionRow(
-                                    title = "Folder Background Tint",
-                                    value = config.folderBgTint.displayName,
-                                    onClick = { homeChoiceDialog = "folderBgTint" },
-                                )
+                            item {
+                                SettingsGroupCard(title = "Surfaces, Dimming & Status Bar") {
+                                    SettingsRangeSliderRow(
+                                        label = "Wallpaper Dimming",
+                                        value = config.wallpaperDimPercent,
+                                        range = 0..65,
+                                        step = 5,
+                                        suffix = "%",
+                                        onValueChange = { pct ->
+                                            appearancePreviewMode = 0
+                                            viewModel.updateConfig { it.copy(wallpaperDimPercent = pct) }
+                                        },
+                                    )
+                                    HorizontalDivider()
+                                    SettingsActionRow(
+                                        title = "Status Bar & Nav Icons",
+                                        value = config.statusBarIconMode.displayName,
+                                        onClick = {
+                                            appearancePreviewMode = 0
+                                            homeChoiceDialog = "statusBarMode"
+                                        },
+                                    )
+                                    HorizontalDivider()
+                                    SettingsActionRow(
+                                        title = "App Drawer Background",
+                                        value = config.drawerBgTint.displayName,
+                                        onClick = {
+                                            appearancePreviewMode = 1
+                                            homeChoiceDialog = "drawerBgTint"
+                                        },
+                                    )
+                                    SettingsRangeSliderRow(
+                                        label = "App Drawer Opacity",
+                                        value = config.drawerBgOpacityPercent,
+                                        range = 45..100,
+                                        step = 5,
+                                        suffix = "%",
+                                        onValueChange = { pct ->
+                                            appearancePreviewMode = 1
+                                            viewModel.updateConfig { it.copy(drawerBgOpacityPercent = pct) }
+                                        },
+                                    )
+                                    HorizontalDivider()
+                                    SettingsActionRow(
+                                        title = "Dock Background Tint",
+                                        value = config.dockBgTint.displayName,
+                                        onClick = {
+                                            appearancePreviewMode = 0
+                                            homeChoiceDialog = "dockBgTint"
+                                        },
+                                    )
+                                    HorizontalDivider()
+                                    SettingsActionRow(
+                                        title = "Folder Background Tint",
+                                        value = config.folderBgTint.displayName,
+                                        onClick = {
+                                            appearancePreviewMode = 0
+                                            homeChoiceDialog = "folderBgTint"
+                                        },
+                                    )
+                                }
                             }
-                        }
 
-                        item {
-                            SettingsGroupCard(title = "Home Chrome & Indicators") {
-                                SettingsActionRow(
-                                    title = "Search Bar Placement",
-                                    value = config.searchBarPlacement.displayName,
-                                    onClick = { homeChoiceDialog = "searchPlacement" },
-                                )
-                                HorizontalDivider()
-                                SettingsActionRow(
-                                    title = "Page Indicator Style",
-                                    value = config.pageIndicatorStyle.displayName,
-                                    onClick = { homeChoiceDialog = "pageIndicator" },
-                                )
-                                HorizontalDivider()
-                                SettingsActionRow(
-                                    title = "Widget Corners",
-                                    value = config.widgetCornerStyle.displayName,
-                                    onClick = { homeChoiceDialog = "widgetCorners" },
-                                )
-                                HorizontalDivider()
-                                SettingsSwitchRow(
-                                    title = "Transparent Dock",
-                                    subtitle = "Hide dock background pill",
-                                    checked = config.transparentDock,
-                                    onCheckedChange = { trans -> viewModel.updateConfig { it.copy(transparentDock = trans) } },
-                                )
-                                HorizontalDivider()
-                                SettingsSwitchRow(
-                                    title = "App Drawer Search Bar",
-                                    subtitle = "Turn off to hide search in the app list",
-                                    checked = config.showDrawerSearchBar,
-                                    onCheckedChange = { show -> viewModel.updateConfig { it.copy(showDrawerSearchBar = show) } },
-                                )
-                                HorizontalDivider()
-                                SettingsSwitchRow(
-                                    title = "App Drawer Quick Launch",
-                                    subtitle = "Show frequently used apps at the top of the app list",
-                                    checked = config.showDrawerFrequentApps,
-                                    onCheckedChange = { show -> viewModel.updateConfig { it.copy(showDrawerFrequentApps = show) } },
-                                )
-                                HorizontalDivider()
-                                SettingsActionRow(
-                                    title = "Width Padding",
-                                    value = config.homeHorizontalPadding.displayName,
-                                    onClick = { homeChoiceDialog = "padH" },
-                                )
-                                HorizontalDivider()
-                                SettingsActionRow(
-                                    title = "Height Padding",
-                                    value = config.homeVerticalPadding.displayName,
-                                    onClick = { homeChoiceDialog = "padV" },
-                                )
+                            item {
+                                SettingsGroupCard(title = "Home Chrome & Indicators") {
+                                    SettingsActionRow(
+                                        title = "Search Bar Placement",
+                                        value = config.searchBarPlacement.displayName,
+                                        onClick = {
+                                            appearancePreviewMode = 0
+                                            homeChoiceDialog = "searchPlacement"
+                                        },
+                                    )
+                                    HorizontalDivider()
+                                    SettingsActionRow(
+                                        title = "Page Indicator Style",
+                                        value = config.pageIndicatorStyle.displayName,
+                                        onClick = {
+                                            appearancePreviewMode = 0
+                                            homeChoiceDialog = "pageIndicator"
+                                        },
+                                    )
+                                    HorizontalDivider()
+                                    SettingsActionRow(
+                                        title = "Widget Corners",
+                                        value = config.widgetCornerStyle.displayName,
+                                        onClick = {
+                                            appearancePreviewMode = 0
+                                            homeChoiceDialog = "widgetCorners"
+                                        },
+                                    )
+                                    HorizontalDivider()
+                                    SettingsSwitchRow(
+                                        title = "Transparent Dock",
+                                        subtitle = "Hide dock background pill",
+                                        checked = config.transparentDock,
+                                        onCheckedChange = { trans ->
+                                            appearancePreviewMode = 0
+                                            viewModel.updateConfig { it.copy(transparentDock = trans) }
+                                        },
+                                    )
+                                    HorizontalDivider()
+                                    SettingsSwitchRow(
+                                        title = "App Drawer Search Bar",
+                                        subtitle = "Turn off to hide search in the app list",
+                                        checked = config.showDrawerSearchBar,
+                                        onCheckedChange = { show ->
+                                            appearancePreviewMode = 1
+                                            viewModel.updateConfig { it.copy(showDrawerSearchBar = show) }
+                                        },
+                                    )
+                                    HorizontalDivider()
+                                    SettingsSwitchRow(
+                                        title = "App Drawer Quick Launch",
+                                        subtitle = "Show frequently used apps at the top of the app list",
+                                        checked = config.showDrawerFrequentApps,
+                                        onCheckedChange = { show ->
+                                            appearancePreviewMode = 1
+                                            viewModel.updateConfig { it.copy(showDrawerFrequentApps = show) }
+                                        },
+                                    )
+                                    HorizontalDivider()
+                                    SettingsActionRow(
+                                        title = "Width Padding",
+                                        value = config.homeHorizontalPadding.displayName,
+                                        onClick = {
+                                            appearancePreviewMode = 0
+                                            homeChoiceDialog = "padH"
+                                        },
+                                    )
+                                    HorizontalDivider()
+                                    SettingsActionRow(
+                                        title = "Height Padding",
+                                        value = config.homeVerticalPadding.displayName,
+                                        onClick = {
+                                            appearancePreviewMode = 0
+                                            homeChoiceDialog = "padV"
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
@@ -1433,119 +1500,447 @@ private fun SettingsCategoryTile(
 
 @Composable
 private fun HorizonStylePreviewCard(
-    searchBarPlacement: SearchBarPlacement,
-    pageIndicatorStyle: PageIndicatorStyle,
-    showDock: Boolean,
-    transparentDock: Boolean,
-    iconSize: IconSizeOption,
+    config: com.clearhome.launcher.model.LauncherConfig,
+    previewMode: Int, // 0 = Home, 1 = Drawer
+    onPreviewModeChange: (Int) -> Unit,
 ) {
-    val dotSize = when (iconSize) {
-        IconSizeOption.SMALL -> 18.dp
-        IconSizeOption.MEDIUM -> 22.dp
-        IconSizeOption.LARGE -> 26.dp
+    val iconShape = config.iconShape.toComposeShape()
+    val homeDotSize = (22f * config.homeIconScalePercent.coerceIn(70, 125) / 100f).dp
+    val drawerDotSize = (20f * config.drawerIconScalePercent.coerceIn(70, 125) / 100f).dp
+    val dockDotSize = (16f * config.homeIconScalePercent.coerceIn(70, 125) / 100f).dp
+    val widgetCornerDp = (config.widgetCornerStyle.radiusDp * 0.5f).dp
+    val hPad = (8 + (config.homeHorizontalPadding.dp / 2)).dp
+    val statusDark = when (config.statusBarIconMode) {
+        StatusBarIconMode.DARK -> true
+        StatusBarIconMode.LIGHT -> false
+        StatusBarIconMode.AUTO -> config.themeMode == ThemeMode.LIGHT
     }
+    val statusTint = if (statusDark) Color(0xFF0F172A) else Color.White
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(176.dp)
+            .height(212.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(
                 Brush.linearGradient(
-                    listOf(Color(0xFF231942), Color(0xFF0F172A), Color(0xFF042F2E))
+                    listOf(Color(0xFF2D1E5F), Color(0xFF14284B), Color(0xFF0A4A47))
                 )
-            )
-            .padding(14.dp),
+            ),
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.SpaceBetween,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            if (searchBarPlacement == SearchBarPlacement.TOP) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.75f)
-                        .height(18.dp)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(Color.White.copy(alpha = 0.2f)),
-                )
-            } else {
-                Spacer(Modifier.height(6.dp))
-            }
+        // Live wallpaper dimming scrim
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = config.wallpaperDimPercent.coerceIn(0, 65) / 100f)),
+        )
 
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                listOf(Color(0xFF2DD4BF), Color(0xFF38BDF8), Color(0xFFA855F7), Color(0xFFF472B6)).forEach { tint ->
-                    Box(
-                        modifier = Modifier
-                            .size(dotSize)
-                            .clip(RoundedCornerShape(7.dp))
-                            .background(tint.copy(alpha = 0.9f)),
-                    )
-                }
-            }
+        if (previewMode == 1) {
+            // Live App Drawer Preview
+            val drawerBg = config.drawerBgTint.colorHex?.let { Color(it) } ?: MaterialTheme.colorScheme.surface
+            val drawerAlpha = config.drawerBgOpacityPercent.coerceIn(45, 100) / 100f
+            val isLightDrawer = config.drawerBgTint == SurfaceTintOption.FROSTED_LIGHT ||
+                (config.drawerBgTint == SurfaceTintOption.THEME_DEFAULT && config.themeMode == ThemeMode.LIGHT)
+            val drawerText = if (isLightDrawer) Color(0xFF0F172A) else Color.White
 
             Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(drawerBg.copy(alpha = drawerAlpha))
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (pageIndicatorStyle != PageIndicatorStyle.NONE) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Box(
-                            modifier = Modifier
-                                .size(width = if (pageIndicatorStyle == PageIndicatorStyle.DASHES) 16.dp else 6.dp, height = 5.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFF38BDF8)),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(5.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.4f)),
+                // Status + mode switcher header
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "9:41",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = drawerText.copy(alpha = 0.85f),
+                    )
+                    PreviewModeToggle(previewMode = previewMode, onChange = onPreviewModeChange)
+                }
+
+                if (config.showDrawerSearchBar) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(22.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(drawerText.copy(alpha = 0.12f))
+                            .padding(horizontal = 10.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        Text(
+                            text = "Search apps...",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = drawerText.copy(alpha = 0.55f),
                         )
                     }
                 }
-                if (searchBarPlacement == SearchBarPlacement.ABOVE_DOCK) {
-                    Box(
+
+                if (config.showDrawerFrequentApps) {
+                    Row(
                         modifier = Modifier
-                            .fillMaxWidth(0.75f)
-                            .height(14.dp)
-                            .clip(RoundedCornerShape(7.dp))
-                            .background(Color.White.copy(alpha = 0.22f)),
-                    )
-                }
-                if (showDock) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(0.86f)
-                            .height(28.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (transparentDock) Color.Transparent else Color.White.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center,
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(drawerText.copy(alpha = 0.08f))
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            repeat(4) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(14.dp)
-                                        .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.72f)),
+                        listOf(Color(0xFF22C55E), Color(0xFF38BDF8), Color(0xFFF59E0B), Color(0xFFEC4899)).forEach { tint ->
+                            Box(
+                                modifier = Modifier
+                                    .size(drawerDotSize * 0.9f)
+                                    .clip(iconShape)
+                                    .background(tint),
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    listOf(
+                        "Mail" to Color(0xFFEF4444),
+                        "Maps" to Color(0xFF2DD4BF),
+                        "Music" to Color(0xFFA855F7),
+                        "Photos" to Color(0xFF3B82F6),
+                    ).forEach { (name, tint) ->
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(drawerDotSize)
+                                    .clip(iconShape)
+                                    .background(tint),
+                            )
+                            if (config.showDrawerLabels) {
+                                Text(
+                                    text = name,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = drawerText.copy(alpha = 0.88f),
                                 )
                             }
                         }
                     }
                 }
-                if (searchBarPlacement == SearchBarPlacement.BELOW_DOCK) {
+            }
+        } else {
+            // Live Home Screen Preview (Classic Grid OR Minimal List)
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = hPad, vertical = 10.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                // Mini Status Bar + Home/Drawer Switcher
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "9:41",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = statusTint,
+                    )
+                    PreviewModeToggle(previewMode = previewMode, onChange = onPreviewModeChange)
+                }
+
+                if (config.homeLayoutMode == HomeLayoutMode.MINIMAL_LIST) {
+                    // Minimal List Home Preview
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "09:41",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Light,
+                                color = Color.White,
+                            )
+                            listOf(
+                                "Phone" to Color(0xFF22C55E),
+                                "Messages" to Color(0xFF38BDF8),
+                                "Browser" to Color(0xFFA855F7),
+                            ).forEach { (name, tint) ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(homeDotSize * 0.72f)
+                                            .clip(iconShape)
+                                            .background(tint),
+                                    )
+                                    Text(
+                                        text = name,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White,
+                                    )
+                                }
+                            }
+                        }
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(1.dp),
+                        ) {
+                            listOf("★", "A", "C", "M", "S", "Z").forEach { ch ->
+                                Text(
+                                    text = ch,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.7f),
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    // Classic Grid Home Preview
+                    if (config.searchBarPlacement == SearchBarPlacement.TOP) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.84f)
+                                .height(18.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(Color.White.copy(alpha = 0.22f)),
+                        )
+                    }
+
+                    // Mini Weather Widget showing live Widget Corner roundness!
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth(0.75f)
-                            .height(14.dp)
-                            .clip(RoundedCornerShape(7.dp))
-                            .background(Color.White.copy(alpha = 0.22f)),
-                    )
+                            .fillMaxWidth(0.88f)
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(widgetCornerDp))
+                            .background(Color(0xFF1E293B).copy(alpha = 0.78f))
+                            .padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "☀ 18°  Clear",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                            )
+                            Text(
+                                text = "Widget",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.65f),
+                            )
+                        }
+                    }
+
+                    // Home Icons + Live Folder Preview (shows iconShape, scale, labels, folderBgTint)
+                    val folderTint = config.folderBgTint.colorHex?.let { Color(it).copy(alpha = 0.85f) }
+                        ?: Color.White.copy(alpha = 0.22f)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        listOf(
+                            "Mail" to Color(0xFF2DD4BF),
+                            "Photos" to Color(0xFF38BDF8),
+                            "Music" to Color(0xFFF472B6),
+                        ).forEach { (name, tint) ->
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(homeDotSize)
+                                        .clip(iconShape)
+                                        .background(tint),
+                                )
+                                if (config.showHomeLabels) {
+                                    Text(
+                                        text = name,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White.copy(alpha = 0.9f),
+                                    )
+                                }
+                            }
+                        }
+                        // Mini Folder tile
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(homeDotSize)
+                                    .clip(iconShape)
+                                    .background(folderTint)
+                                    .padding(3.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Box(Modifier.size(5.dp).clip(CircleShape).background(Color(0xFF38BDF8)))
+                                        Box(Modifier.size(5.dp).clip(CircleShape).background(Color(0xFFF472B6)))
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Box(Modifier.size(5.dp).clip(CircleShape).background(Color(0xFF2DD4BF)))
+                                        Box(Modifier.size(5.dp).clip(CircleShape).background(Color(0xFFA855F7)))
+                                    }
+                                }
+                            }
+                            if (config.showHomeLabels) {
+                                Text(
+                                    text = "Folder",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.9f),
+                                )
+                            }
+                        }
+                    }
+
+                    // Page indicator + Search + Dock
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        if (config.pageIndicatorStyle != PageIndicatorStyle.NONE) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(
+                                            width = if (config.pageIndicatorStyle == PageIndicatorStyle.DASHES) 16.dp else 5.dp,
+                                            height = 5.dp,
+                                        )
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF38BDF8)),
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(5.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.4f)),
+                                )
+                            }
+                        }
+                        if (config.searchBarPlacement == SearchBarPlacement.ABOVE_DOCK) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.76f)
+                                    .height(12.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color.White.copy(alpha = 0.22f)),
+                            )
+                        }
+                        if (config.showDock) {
+                            val dockBg = when {
+                                config.transparentDock -> Color.Transparent
+                                config.dockBgTint.colorHex != null -> Color(config.dockBgTint.colorHex).copy(alpha = 0.78f)
+                                else -> Color.White.copy(alpha = 0.16f)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.92f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(dockBg)
+                                    .padding(vertical = 4.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    listOf(
+                                        "Call" to Color(0xFF22C55E),
+                                        "Msg" to Color(0xFF38BDF8),
+                                        "Web" to Color(0xFFF59E0B),
+                                        "Cam" to Color(0xFFE2E8F0),
+                                    ).forEach { (name, tint) ->
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(1.dp),
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(dockDotSize)
+                                                    .clip(iconShape)
+                                                    .background(tint),
+                                            )
+                                            if (config.showDockLabels) {
+                                                Text(
+                                                    text = name,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = Color.White.copy(alpha = 0.85f),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (config.searchBarPlacement == SearchBarPlacement.BELOW_DOCK) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.76f)
+                                    .height(12.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color.White.copy(alpha = 0.22f)),
+                            )
+                        }
+                    }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewModeToggle(
+    previewMode: Int,
+    onChange: (Int) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.Black.copy(alpha = 0.35f))
+            .padding(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        listOf("Home" to 0, "Drawer" to 1).forEach { (label, idx) ->
+            val selected = previewMode == idx
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (selected) Color.White.copy(alpha = 0.25f) else Color.Transparent)
+                    .clickable { onChange(idx) }
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = Color.White.copy(alpha = if (selected) 1f else 0.7f),
+                )
             }
         }
     }
