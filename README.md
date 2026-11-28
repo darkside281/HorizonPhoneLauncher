@@ -18,6 +18,14 @@
 
 ---
 
+## Screenshots
+
+| Classic Grid Home | Minimal List Home | App Drawer | Horizon Settings |
+| :---: | :---: | :---: | :---: |
+| <img src="assets/screenshots/home_classic.png" alt="Classic Grid Home Screen" width="210" /> | <img src="assets/screenshots/home_minimal.png" alt="Minimal List Home Screen" width="210" /> | <img src="assets/screenshots/app_drawer.png" alt="App Drawer" width="210" /> | <img src="assets/screenshots/settings_hub.png" alt="Horizon Settings Hub" width="210" /> |
+
+---
+
 ## Everything Included — Free, Out of the Box
 
 Every feature in Horizon Phone Launcher is unlocked from day one with no subscriptions, no license keys, and no tracking:
