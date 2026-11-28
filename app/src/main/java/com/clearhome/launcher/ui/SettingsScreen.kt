@@ -219,14 +219,34 @@ fun SettingsScreen(
                 )
             },
         ) { innerPadding ->
-            LazyColumn(
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
                     .navigationBarsPadding(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
+                if (page == SettingsPage.WORKSPACE || page == SettingsPage.DRAWER) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                    ) {
+                        HorizonStylePreviewCard(
+                            config = config,
+                            previewMode = if (page == SettingsPage.DRAWER) 1 else 0,
+                            onPreviewModeChange = {},
+                            showModeToggle = false,
+                        )
+                    }
+                }
+
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
                 when (page) {
                     SettingsPage.WORKSPACE -> {
                         item {
@@ -647,6 +667,7 @@ fun SettingsScreen(
                     }
 
                     SettingsPage.ABOUT -> Unit
+                }
                 }
             }
         }
@@ -1503,6 +1524,7 @@ private fun HorizonStylePreviewCard(
     config: com.clearhome.launcher.model.LauncherConfig,
     previewMode: Int, // 0 = Home, 1 = Drawer
     onPreviewModeChange: (Int) -> Unit,
+    showModeToggle: Boolean = true,
 ) {
     val iconShape = config.iconShape.toComposeShape()
     val homeDotSize = (22f * config.homeIconScalePercent.coerceIn(70, 125) / 100f).dp
@@ -1557,12 +1579,20 @@ private fun HorizonStylePreviewCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "9:41",
+                        text = "${config.drawerColumns} cols • ${config.drawerViewMode.displayName}",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = drawerText.copy(alpha = 0.85f),
                     )
-                    PreviewModeToggle(previewMode = previewMode, onChange = onPreviewModeChange)
+                    if (showModeToggle) {
+                        PreviewModeToggle(previewMode = previewMode, onChange = onPreviewModeChange)
+                    } else {
+                        Text(
+                            text = config.drawerScrollDirection.displayName,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = drawerText.copy(alpha = 0.65f),
+                        )
+                    }
                 }
 
                 if (config.showDrawerSearchBar) {
@@ -1583,19 +1613,43 @@ private fun HorizonStylePreviewCard(
                     }
                 }
 
-                if (config.showDrawerFrequentApps) {
+                if (config.drawerViewMode == DrawerViewMode.CATEGORIES) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        listOf("All", "Social", "Media", "Tools").forEachIndexed { idx, chip ->
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (idx == 0) Color(0xFF38BDF8).copy(alpha = 0.35f) else drawerText.copy(alpha = 0.1f))
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    text = chip,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = drawerText.copy(alpha = 0.9f),
+                                )
+                            }
+                        }
+                    }
+                } else if (config.showDrawerFrequentApps && config.drawerViewMode == DrawerViewMode.GRID) {
+                    val quickSamples = listOf(
+                        Color(0xFF22C55E), Color(0xFF38BDF8), Color(0xFFF59E0B),
+                        Color(0xFFEC4899), Color(0xFFA855F7), Color(0xFF2DD4BF),
+                    ).take(config.drawerColumns.coerceIn(3, 6))
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
                             .background(drawerText.copy(alpha = 0.08f))
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                     ) {
-                        listOf(Color(0xFF22C55E), Color(0xFF38BDF8), Color(0xFFF59E0B), Color(0xFFEC4899)).forEach { tint ->
+                        quickSamples.forEach { tint ->
                             Box(
                                 modifier = Modifier
-                                    .size(drawerDotSize * 0.9f)
+                                    .size(drawerDotSize * 0.88f)
                                     .clip(iconShape)
                                     .background(tint),
                             )
@@ -1603,32 +1657,82 @@ private fun HorizonStylePreviewCard(
                     }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    listOf(
+                if (config.drawerViewMode == DrawerViewMode.MINIMAL_LIST) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        verticalArrangement = Arrangement.SpaceEvenly,
+                    ) {
+                        listOf("Calendar", "Camera", "Chrome", "Clock").forEach { appName ->
+                            Text(
+                                text = appName,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = drawerText.copy(alpha = 0.9f),
+                            )
+                        }
+                    }
+                } else {
+                    val drawerSamples = listOf(
                         "Mail" to Color(0xFFEF4444),
                         "Maps" to Color(0xFF2DD4BF),
                         "Music" to Color(0xFFA855F7),
                         "Photos" to Color(0xFF3B82F6),
-                    ).forEach { (name, tint) ->
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        "Notes" to Color(0xFFF59E0B),
+                        "Files" to Color(0xFF22C55E),
+                    ).take(config.drawerColumns.coerceIn(3, 6))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            drawerSamples.forEach { (name, tint) ->
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(drawerDotSize)
+                                            .clip(iconShape)
+                                            .background(tint),
+                                    )
+                                    if (config.showDrawerLabels) {
+                                        Text(
+                                            text = name,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = drawerText.copy(alpha = 0.88f),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (config.drawerScrollDirection == DrawerScrollDirection.VERTICAL) {
                             Box(
                                 modifier = Modifier
-                                    .size(drawerDotSize)
-                                    .clip(iconShape)
-                                    .background(tint),
+                                    .width(3.dp)
+                                    .height(34.dp)
+                                    .clip(CircleShape)
+                                    .background(drawerText.copy(alpha = 0.45f)),
                             )
-                            if (config.showDrawerLabels) {
-                                Text(
-                                    text = name,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = drawerText.copy(alpha = 0.88f),
+                        }
+                    }
+                    if (config.drawerScrollDirection == DrawerScrollDirection.HORIZONTAL) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            repeat(3) { idx ->
+                                Box(
+                                    modifier = Modifier
+                                        .padding(horizontal = 2.dp)
+                                        .size(5.dp)
+                                        .clip(CircleShape)
+                                        .background(if (idx == 0) Color(0xFF38BDF8) else drawerText.copy(alpha = 0.3f)),
                                 )
                             }
                         }
@@ -1651,12 +1755,24 @@ private fun HorizonStylePreviewCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "9:41",
+                        text = if (config.homeLayoutMode == HomeLayoutMode.MINIMAL_LIST) {
+                            "Minimal List"
+                        } else {
+                            "${config.homeColumns}×${config.homeRows} Grid • ${config.pageCount}p"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = statusTint,
                     )
-                    PreviewModeToggle(previewMode = previewMode, onChange = onPreviewModeChange)
+                    if (showModeToggle) {
+                        PreviewModeToggle(previewMode = previewMode, onChange = onPreviewModeChange)
+                    } else {
+                        Text(
+                            text = if (config.lockHomeLayout) "Locked" else "9:41",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = statusTint.copy(alpha = 0.8f),
+                        )
+                    }
                 }
 
                 if (config.homeLayoutMode == HomeLayoutMode.MINIMAL_LIST) {
@@ -1753,19 +1869,23 @@ private fun HorizonStylePreviewCard(
                         }
                     }
 
-                    // Home Icons + Live Folder Preview (shows iconShape, scale, labels, folderBgTint)
+                    // Home Icons + Live Folder Preview (reflects homeColumns, iconShape, scale, labels, folderBgTint)
                     val folderTint = config.folderBgTint.colorHex?.let { Color(it).copy(alpha = 0.85f) }
                         ?: Color.White.copy(alpha = 0.22f)
+                    val homeSampleCount = (config.homeColumns.coerceIn(4, 6) - 1).coerceAtLeast(1)
+                    val homeSamples = listOf(
+                        "Mail" to Color(0xFF2DD4BF),
+                        "Photos" to Color(0xFF38BDF8),
+                        "Music" to Color(0xFFF472B6),
+                        "Notes" to Color(0xFFF59E0B),
+                        "Maps" to Color(0xFF22C55E),
+                    ).take(homeSampleCount)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        listOf(
-                            "Mail" to Color(0xFF2DD4BF),
-                            "Photos" to Color(0xFF38BDF8),
-                            "Music" to Color(0xFFF472B6),
-                        ).forEach { (name, tint) ->
+                        homeSamples.forEach { (name, tint) ->
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -1825,22 +1945,19 @@ private fun HorizonStylePreviewCard(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         if (config.pageIndicatorStyle != PageIndicatorStyle.NONE) {
+                            val dots = config.pageCount.coerceIn(1, 7)
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(
-                                            width = if (config.pageIndicatorStyle == PageIndicatorStyle.DASHES) 16.dp else 5.dp,
-                                            height = 5.dp,
-                                        )
-                                        .clip(CircleShape)
-                                        .background(Color(0xFF38BDF8)),
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .size(5.dp)
-                                        .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.4f)),
-                                )
+                                repeat(dots) { idx ->
+                                    Box(
+                                        modifier = Modifier
+                                            .size(
+                                                width = if (idx == 0 && config.pageIndicatorStyle == PageIndicatorStyle.DASHES) 16.dp else 5.dp,
+                                                height = 5.dp,
+                                            )
+                                            .clip(CircleShape)
+                                            .background(if (idx == 0) Color(0xFF38BDF8) else Color.White.copy(alpha = 0.4f)),
+                                    )
+                                }
                             }
                         }
                         if (config.searchBarPlacement == SearchBarPlacement.ABOVE_DOCK) {
@@ -1867,7 +1984,8 @@ private fun HorizonStylePreviewCard(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Row(
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceEvenly,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     listOf(
@@ -1875,7 +1993,9 @@ private fun HorizonStylePreviewCard(
                                         "Msg" to Color(0xFF38BDF8),
                                         "Web" to Color(0xFFF59E0B),
                                         "Cam" to Color(0xFFE2E8F0),
-                                    ).forEach { (name, tint) ->
+                                        "Mail" to Color(0xFFEF4444),
+                                        "Apps" to Color(0xFFA855F7),
+                                    ).take(config.dockColumns.coerceIn(3, 6)).forEach { (name, tint) ->
                                         Column(
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                             verticalArrangement = Arrangement.spacedBy(1.dp),
