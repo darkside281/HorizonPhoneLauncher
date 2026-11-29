@@ -120,6 +120,7 @@ fun HomeScreen(
     appWidgetHost: AppWidgetHost,
     appWidgetManager: AppWidgetManager,
     onSelectWidgetProvider: (AppWidgetProviderInfo, Int, Int) -> Unit,
+    onRestoreWidgetItem: (HomeItem.WidgetItem) -> Unit = {},
     onOpenWallpaperPicker: () -> Unit,
     onDeleteWidgetId: (Int) -> Unit,
     modifier: Modifier = Modifier,
@@ -841,6 +842,9 @@ fun HomeScreen(
                                                 showHomeMenu = false
                                                 selectedHomeItemForMenu = null
                                                 resizingWidgetId = item.id
+                                            },
+                                            onRestoreWidget = {
+                                                onRestoreWidgetItem(item)
                                             },
                                             onResizeDelta = { newCol, newRow, newColSpan, newRowSpan ->
                                                 viewModel.updateWidgetBounds(
@@ -1970,6 +1974,7 @@ private fun HomeWidgetContainer(
     maxColumns: Int,
     maxRows: Int,
     onStartResize: () -> Unit,
+    onRestoreWidget: () -> Unit = {},
     onResizeDelta: (newCol: Int, newRow: Int, newColSpan: Int, newRowSpan: Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -2045,41 +2050,63 @@ private fun HomeWidgetContainer(
             ),
     ) {
         if (info != null) {
-            AndroidView(
-                factory = { ctx ->
-                    val hostView = appWidgetHost.createView(ctx, widgetItem.appWidgetId, info)
-                    hostView.setAppWidget(widgetItem.appWidgetId, info)
-                    hostView.layoutParams = ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                    )
-                    applyCornerClip(hostView, cornerRadiusDp)
-                    reportWidgetSize(hostView, widgetWidthDp, widgetHeightDp)
-                    lastReportedSize = widgetWidthDp to widgetHeightDp
-                    hostView
-                },
-                update = { hostView ->
-                    applyCornerClip(hostView, cornerRadiusDp)
-                    val currentSize = widgetWidthDp to widgetHeightDp
-                    if (lastReportedSize != currentSize) {
-                        lastReportedSize = currentSize
+            key(widgetItem.appWidgetId) {
+                AndroidView(
+                    factory = { ctx ->
+                        val hostView = appWidgetHost.createView(ctx, widgetItem.appWidgetId, info)
+                        hostView.setAppWidget(widgetItem.appWidgetId, info)
+                        hostView.layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                        )
+                        applyCornerClip(hostView, cornerRadiusDp)
                         reportWidgetSize(hostView, widgetWidthDp, widgetHeightDp)
-                    }
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
+                        lastReportedSize = widgetWidthDp to widgetHeightDp
+                        hostView
+                    },
+                    update = { hostView ->
+                        applyCornerClip(hostView, cornerRadiusDp)
+                        val currentSize = widgetWidthDp to widgetHeightDp
+                        if (lastReportedSize != currentSize) {
+                            lastReportedSize = currentSize
+                            reportWidgetSize(hostView, widgetWidthDp, widgetHeightDp)
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         } else {
+            val canRestore = widgetItem.providerComponent.isNotBlank()
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clickable { onStartResize() },
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f))
+                    .clickable { if (canRestore) onRestoreWidget() else onStartResize() }
+                    .padding(10.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = "Widget unavailable\n(Tap to remove)",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Widgets,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Text(
+                        text = if (canRestore) "Tap to Restore Widget" else "Widget unavailable",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = if (canRestore) "Re-binds in this exact spot" else "Tap to remove",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
 

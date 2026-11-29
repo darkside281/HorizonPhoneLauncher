@@ -64,6 +64,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var appWidgetHost: AppWidgetHost
     private var pendingWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
     private var pendingWidgetSpan: Pair<Int, Int>? = null
+    private var pendingRestoreWidgetItemId: String? = null
 
     private val bindWidgetLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -252,6 +253,7 @@ class MainActivity : ComponentActivity() {
                             appWidgetHost = appWidgetHost,
                             appWidgetManager = appWidgetManager,
                             onSelectWidgetProvider = { info, cols, rows -> bindSelectedWidget(info, cols, rows) },
+                            onRestoreWidgetItem = { item -> restoreWidgetItem(item) },
                             onOpenWallpaperPicker = { viewModel.openWallpaperPicker() },
                             onDeleteWidgetId = { id -> appWidgetHost.deleteAppWidgetId(id) },
                         )
@@ -344,6 +346,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun bindSelectedWidget(info: AppWidgetProviderInfo, chosenCols: Int, chosenRows: Int) {
+        pendingRestoreWidgetItemId = null
         val widgetId = appWidgetHost.allocateAppWidgetId()
         pendingWidgetId = widgetId
         pendingWidgetSpan = chosenCols to chosenRows
@@ -363,6 +366,55 @@ class MainActivity : ComponentActivity() {
                 appWidgetHost.deleteAppWidgetId(widgetId)
                 pendingWidgetSpan = null
                 viewModel.showMessage("Could not bind widget")
+            }
+        }
+    }
+
+    private fun restoreWidgetItem(item: com.clearhome.launcher.model.HomeItem.WidgetItem) {
+        val targetComponent = item.providerComponent
+        if (targetComponent.isBlank()) {
+            viewModel.removeHomeItem(item.id)
+            viewModel.showMessage("Removed unavailable widget")
+            return
+        }
+        val userManager = getSystemService(Context.USER_SERVICE) as android.os.UserManager
+        val matchedInfo = userManager.userProfiles.asSequence().flatMap { profile ->
+            runCatching { appWidgetManager.getInstalledProvidersForProfile(profile) }
+                .getOrDefault(emptyList())
+                .asSequence()
+        }.firstOrNull { info ->
+            info.provider?.flattenToShortString() == targetComponent ||
+                info.provider?.flattenToString() == targetComponent
+        }
+
+        if (matchedInfo == null) {
+            viewModel.removeHomeItem(item.id)
+            viewModel.showMessage("Widget app is no longer installed — removed placeholder")
+            return
+        }
+
+        val widgetId = appWidgetHost.allocateAppWidgetId()
+        pendingWidgetId = widgetId
+        pendingWidgetSpan = item.colSpan to item.rowSpan
+        pendingRestoreWidgetItemId = item.id
+
+        val bound = runCatching {
+            appWidgetManager.bindAppWidgetIdIfAllowed(widgetId, matchedInfo.profile, matchedInfo.provider, null)
+        }.getOrDefault(false)
+
+        if (bound) {
+            configureOrAddWidget(widgetId)
+        } else {
+            val bindIntent = Intent(AppWidgetManager.ACTION_APPWIDGET_BIND).apply {
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, matchedInfo.provider)
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER_PROFILE, matchedInfo.profile)
+            }
+            runCatching { bindWidgetLauncher.launch(bindIntent) }.onFailure {
+                appWidgetHost.deleteAppWidgetId(widgetId)
+                pendingWidgetSpan = null
+                pendingRestoreWidgetItemId = null
+                viewModel.showMessage("Could not restore widget")
             }
         }
     }
@@ -388,6 +440,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun finalizeAddWidget(widgetId: Int) {
+        val restoreItemId = pendingRestoreWidgetItemId
+        pendingRestoreWidgetItemId = null
+        if (restoreItemId != null) {
+            pendingWidgetSpan = null
+            viewModel.updateWidgetId(restoreItemId, widgetId)
+            return
+        }
         val info = appWidgetManager.getAppWidgetInfo(widgetId) ?: return
         val maxCols = viewModel.config.value.homeColumns
         val maxRows = viewModel.config.value.homeRows

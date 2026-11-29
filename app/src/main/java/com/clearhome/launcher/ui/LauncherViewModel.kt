@@ -672,6 +672,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         showMessage("Added widget to Home")
     }
 
+    fun updateWidgetId(itemId: String, newAppWidgetId: Int) {
+        updateConfig { cfg ->
+            cfg.copy(
+                homeItems = cfg.homeItems.map { item ->
+                    if (item is HomeItem.WidgetItem && item.id == itemId) {
+                        item.copy(appWidgetId = newAppWidgetId)
+                    } else item
+                }
+            )
+        }
+        showMessage("Widget restored")
+    }
+
     fun updateWidgetBounds(
         widgetId: String,
         newCol: Int,
