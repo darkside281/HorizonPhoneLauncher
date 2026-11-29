@@ -70,6 +70,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _isSettingsOpen = MutableStateFlow(false)
     val isSettingsOpen: StateFlow<Boolean> = _isSettingsOpen.asStateFlow()
 
+    private val _isWallpaperPickerOpen = MutableStateFlow(false)
+    val isWallpaperPickerOpen: StateFlow<Boolean> = _isWallpaperPickerOpen.asStateFlow()
+
     private val _openFolderId = MutableStateFlow<String?>(null)
     val openFolderId: StateFlow<String?> = _openFolderId.asStateFlow()
 
@@ -224,6 +227,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun closeSettings() {
         _isSettingsOpen.value = false
+    }
+
+    fun openWallpaperPicker() {
+        _isWallpaperPickerOpen.value = true
+    }
+
+    fun closeWallpaperPicker() {
+        _isWallpaperPickerOpen.value = false
     }
 
     fun openFolder(folderId: String?) {

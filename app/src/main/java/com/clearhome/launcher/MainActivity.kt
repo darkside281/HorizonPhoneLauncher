@@ -224,8 +224,8 @@ class MainActivity : ComponentActivity() {
                 val isDrawerOpen by viewModel.isDrawerOpen.collectAsState()
                 val drawerAutoFocus by viewModel.drawerAutoFocusSearch.collectAsState()
                 val isSettingsOpen by viewModel.isSettingsOpen.collectAsState()
+                val isWallpaperPickerOpen by viewModel.isWallpaperPickerOpen.collectAsState()
                 val openFolderId by viewModel.openFolderId.collectAsState()
-                var showWallpaperPicker by remember { androidx.compose.runtime.mutableStateOf(false) }
                 val snackbarHostState = remember { SnackbarHostState() }
 
                 LaunchedEffect(Unit) {
@@ -252,7 +252,7 @@ class MainActivity : ComponentActivity() {
                             appWidgetHost = appWidgetHost,
                             appWidgetManager = appWidgetManager,
                             onSelectWidgetProvider = { info, cols, rows -> bindSelectedWidget(info, cols, rows) },
-                            onOpenWallpaperPicker = { showWallpaperPicker = true },
+                            onOpenWallpaperPicker = { viewModel.openWallpaperPicker() },
                             onDeleteWidgetId = { id -> appWidgetHost.deleteAppWidgetId(id) },
                         )
                     }
@@ -283,16 +283,16 @@ class MainActivity : ComponentActivity() {
                             onExportBackup = { exportBackupLauncher.launch("horizon-phone-backup.json") },
                             onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "text/plain")) },
                             onImportOtherLauncherBackup = { importOtherLauncherBackup.launch(arrayOf("*/*")) },
-                            onOpenWallpaperPicker = { showWallpaperPicker = true },
+                            onOpenWallpaperPicker = { viewModel.openWallpaperPicker() },
                         )
                     }
 
-                    if (showWallpaperPicker) {
+                    if (isWallpaperPickerOpen) {
                         WallpaperPickerDialog(
                             isInfiniteWallpaper = launcherConfig.infiniteScrolling,
                             onOpenSystemWallpaperPicker = { openWallpaperPicker() },
                             onWallpaperApplied = { msg -> viewModel.showMessage(msg) },
-                            onDismiss = { showWallpaperPicker = false },
+                            onDismiss = { viewModel.closeWallpaperPicker() },
                         )
                     }
 
@@ -324,6 +324,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         // Pressing Home button returns cleanly to Page 1 of the Home Screen
         if (Intent.ACTION_MAIN == intent.action) {
+            viewModel.closeWallpaperPicker()
             viewModel.closeDrawer()
             viewModel.closeSettings()
             viewModel.openFolder(null)
