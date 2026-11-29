@@ -178,6 +178,7 @@ fun WallpaperPickerDialog(
     var cropZoom by remember { mutableFloatStateOf(1f) } // 1f..3.5f pinch zoom
     var cropBiasX by remember { mutableFloatStateOf(0f) } // -1f..1f (horizontal pan)
     var cropBiasY by remember { mutableFloatStateOf(0f) } // -1f..1f (vertical pan)
+    var showFullScreenCrop by remember { mutableStateOf(false) }
     var isApplying by remember { mutableStateOf(false) }
 
     val galleryPicker = rememberLauncherForActivityResult(
@@ -190,9 +191,12 @@ fun WallpaperPickerDialog(
         cropBiasX = 0f
         cropBiasY = 0f
         scope.launch(Dispatchers.IO) {
-            val bmp = decodeScaledBitmapFromUri(context, uri, 900, 1600)
+            val bmp = decodeScaledBitmapFromUri(context, uri, 1200, 2200)
             withContext(Dispatchers.Main) {
                 customPreviewBitmap = bmp
+                if (bmp != null) {
+                    showFullScreenCrop = true
+                }
             }
         }
     }
@@ -329,9 +333,12 @@ fun WallpaperPickerDialog(
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
                                     color = Color.Black.copy(alpha = 0.42f),
+                                    modifier = if (customPreviewBitmap != null) {
+                                        Modifier.clip(RoundedCornerShape(10.dp)).clickable { showFullScreenCrop = true }
+                                    } else Modifier,
                                 ) {
                                     Text(
-                                        text = preset?.name ?: "Gallery Photo",
+                                        text = if (customPreviewBitmap != null) "Full-Screen Crop" else (preset?.name ?: "Gallery Photo"),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color.White,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
@@ -570,6 +577,258 @@ fun WallpaperPickerDialog(
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+
+    // Full-screen exact phone-aspect crop popup when selecting a custom photo
+    val fullCropBmp = customPreviewBitmap
+    if (showFullScreenCrop && fullCropBmp != null) {
+        FullScreenWallpaperCropPopup(
+            bitmap = fullCropBmp,
+            isInfiniteWallpaper = isInfiniteWallpaper,
+            cropZoom = cropZoom,
+            cropBiasX = cropBiasX,
+            cropBiasY = cropBiasY,
+            targetFlag = targetFlag,
+            isApplying = isApplying,
+            onCropChange = { z, bx, by ->
+                cropZoom = z
+                cropBiasX = bx
+                cropBiasY = by
+            },
+            onTargetFlagChange = { targetFlag = it },
+            onApply = {
+                if (isApplying) return@FullScreenWallpaperCropPopup
+                isApplying = true
+                val uri = customPhotoUri
+                val flag = targetFlag
+                val z = cropZoom
+                val bx = cropBiasX
+                val by = cropBiasY
+                scope.launch(Dispatchers.IO) {
+                    val result = runCatching {
+                        val wm = WallpaperManager.getInstance(context)
+                        val dm = context.resources.displayMetrics
+                        val targetW = dm.widthPixels.coerceAtLeast(1080)
+                        val targetH = dm.heightPixels.coerceAtLeast(1920)
+                        val rawBitmap = if (uri != null) {
+                            decodeScaledBitmapFromUri(context, uri, targetW * 2, targetH * 2)
+                                ?: throw IllegalStateException("Could not decode image")
+                        } else {
+                            fullCropBmp
+                        }
+                        val finalBitmap = if (!isInfiniteWallpaper) {
+                            cropBitmapWithBias(rawBitmap, targetW, targetH, bx, by, z)
+                        } else {
+                            rawBitmap
+                        }
+                        wm.setBitmap(finalBitmap, null, true, flag)
+                        "Custom photo"
+                    }
+                    withContext(Dispatchers.Main) {
+                        isApplying = false
+                        result.onSuccess { label ->
+                            showFullScreenCrop = false
+                            onWallpaperApplied("Applied \"$label\" wallpaper")
+                            onDismiss()
+                        }.onFailure { err ->
+                            onWallpaperApplied("Could not set wallpaper: ${err.message}")
+                        }
+                    }
+                }
+            },
+            onDismiss = { showFullScreenCrop = false },
+        )
+    }
+}
+
+@Composable
+private fun FullScreenWallpaperCropPopup(
+    bitmap: Bitmap,
+    isInfiniteWallpaper: Boolean,
+    cropZoom: Float,
+    cropBiasX: Float,
+    cropBiasY: Float,
+    targetFlag: Int,
+    isApplying: Boolean,
+    onCropChange: (zoom: Float, biasX: Float, biasY: Float) -> Unit,
+    onTargetFlagChange: (Int) -> Unit,
+    onApply: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val effectiveZoom = if (isInfiniteWallpaper) 1f else cropZoom
+    val previewAlignment = if (isInfiniteWallpaper) Alignment.Center else BiasAlignment(cropBiasX, cropBiasY)
+    val isAdjusted = cropZoom > 1.02f || cropBiasX != 0f || cropBiasY != 0f
+    val latestZoom by androidx.compose.runtime.rememberUpdatedState(cropZoom)
+    val latestBiasX by androidx.compose.runtime.rememberUpdatedState(cropBiasX)
+    val latestBiasY by androidx.compose.runtime.rememberUpdatedState(cropBiasY)
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .then(
+                    if (!isInfiniteWallpaper) {
+                        Modifier.pointerInput(Unit) {
+                            detectTransformGestures { _, pan, zoom, _ ->
+                                val w = size.width.toFloat().coerceAtLeast(1f)
+                                val h = size.height.toFloat().coerceAtLeast(1f)
+                                val nextZoom = (latestZoom * zoom).coerceIn(1f, 3.5f)
+                                val panScale = (0.45f * nextZoom).coerceAtLeast(0.45f)
+                                val nextX = (latestBiasX - (pan.x / (w * panScale))).coerceIn(-1f, 1f)
+                                val nextY = (latestBiasY - (pan.y / (h * panScale))).coerceIn(-1f, 1f)
+                                onCropChange(nextZoom, nextX, nextY)
+                            }
+                        }
+                    } else Modifier
+                ),
+        ) {
+            // Exact 1:1 full phone screen preview
+            Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = "Full-screen wallpaper preview",
+                contentScale = ContentScale.Crop,
+                alignment = previewAlignment,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = effectiveZoom
+                        scaleY = effectiveZoom
+                        transformOrigin = TransformOrigin(
+                            pivotFractionX = (cropBiasX + 1f) / 2f,
+                            pivotFractionY = (cropBiasY + 1f) / 2f,
+                        )
+                    },
+            )
+
+            // Top translucent control bar
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Black.copy(alpha = 0.65f), Color.Transparent)
+                        )
+                    )
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.55f),
+                ) {
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Default.Close, contentDescription = "Back", tint = Color.White)
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color.Black.copy(alpha = 0.55f),
+                    modifier = if (!isInfiniteWallpaper && isAdjusted) {
+                        Modifier.clip(RoundedCornerShape(16.dp)).clickable { onCropChange(1f, 0f, 0f) }
+                    } else Modifier,
+                ) {
+                    Text(
+                        text = when {
+                            isInfiniteWallpaper -> "Infinite Scrolling on • Auto-centered"
+                            isAdjusted -> "${String.format(java.util.Locale.US, "%.1f", cropZoom)}× • Tap to Reset"
+                            else -> "Pinch & drag to frame"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    )
+                }
+
+                Spacer(Modifier.size(48.dp))
+            }
+
+            // Bottom translucent Home Dock guide + Target & Set Wallpaper controls
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f))
+                        )
+                    )
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                // Subtle simulated dock preview so you can see where dock icons will sit
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth(0.88f)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(Color.White.copy(alpha = 0.16f))
+                        .padding(vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                ) {
+                    listOf(Color(0xFF22C55E), Color(0xFF38BDF8), Color(0xFFF59E0B), Color(0xFFF472B6), Color(0xFFE2E8F0)).forEach { c ->
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(c.copy(alpha = 0.75f)),
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val targets = listOf(
+                        "Home" to WallpaperManager.FLAG_SYSTEM,
+                        "Lock" to WallpaperManager.FLAG_LOCK,
+                        "Home & Lock" to (WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK),
+                    )
+                    targets.forEach { (label, flag) ->
+                        val selected = targetFlag == flag
+                        if (selected) {
+                            FilledTonalButton(
+                                onClick = { onTargetFlagChange(flag) },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = { onTargetFlagChange(flag) },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(label, style = MaterialTheme.typography.labelMedium, color = Color.White)
+                            }
+                        }
+                    }
+                }
+
+                Button(
+                    onClick = onApply,
+                    enabled = !isApplying,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (isApplying) "Applying Wallpaper..." else "Set Wallpaper")
                 }
             }
         }
