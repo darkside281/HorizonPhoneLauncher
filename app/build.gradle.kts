@@ -20,15 +20,15 @@ android {
     applicationId = "com.clearhome.launcher"
     minSdk = 28
     targetSdk = 36
-    versionCode = 4
-    versionName = "1.0.3"
+    versionCode = 5
+    versionName = "1.0.4"
   }
 
   signingConfigs {
     val storePath = keystoreProps.getProperty("storeFile") ?: System.getenv("HORIZON_KEYSTORE_PATH")
     if (!storePath.isNullOrBlank()) {
       create("release") {
-        storeFile = file(storePath)
+        storeFile = rootProject.file(storePath)
         storePassword = keystoreProps.getProperty("storePassword") ?: System.getenv("HORIZON_KEYSTORE_PASSWORD")
         keyAlias = keystoreProps.getProperty("keyAlias") ?: System.getenv("HORIZON_KEY_ALIAS")
         keyPassword = keystoreProps.getProperty("keyPassword") ?: System.getenv("HORIZON_KEY_PASSWORD")
