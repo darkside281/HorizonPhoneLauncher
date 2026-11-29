@@ -13,7 +13,7 @@
   <strong>No Paywalls or Pro Tiers</strong> &nbsp;·&nbsp;
   <strong>No Ads or Telemetry</strong> &nbsp;·&nbsp;
   <strong>Built-In GitHub Updater</strong> &nbsp;·&nbsp;
-  <strong>~3.0 MB APK</strong>
+  <strong>~3.1 MB APK</strong>
 </p>
 
 ---
@@ -34,11 +34,11 @@ Every feature in Horizon Phone Launcher is unlocked from day one with no subscri
 - **Interactive Workspace, Folders & Widgets** — Hold and drag apps, folders, and widgets across pages, drag icons straight out of open folders onto any grid cell, resize widgets on all 4 sides, and customize **Widget Rounded Corners** (`0dp–34dp`) and frame styles.
 - **Lock Home Layout** — Lock your layout to prevent accidental moves while turning any app long-press into an instant **App Shortcuts** menu (e.g. Add Event, New Message, Compose).
 - **Smart App Drawer** — Choose between **Icon Grid** (Vertical with buttery-smooth right-side scrollbar & Quick Launch row, or Horizontal paged), **Auto-Categories**, and **Minimal Text List** — complete with hidden apps, toggleable search bar, and native Android App Shortcuts.
-- **Full Visual Customization** — System, Light, Dark, and pure **OLED Black** themes, percentage icon scaling (`70%–125%`), adaptive icon shapes (Rounded Square, Squircle, Circle, Teardrop, Sharp Square), wallpaper dimming, wallpaper scrolling, status bar icon coloring, and custom App Drawer, Dock, and Folder tints & opacity.
+- **Full Visual Customization & Built-In Wallpaper Picker** — System, Light, Dark, and pure **OLED Black** themes, percentage icon scaling (`70%–125%`), adaptive icon shapes (Rounded Square, Squircle, Circle, Teardrop, Sharp Square), wallpaper dimming, wallpaper scrolling, status bar icon coloring, custom App Drawer/Dock/Folder tints & opacity, plus a built-in **Horizon Wallpaper Picker** with 9 curated HD backdrops and full-screen pinch-to-zoom & drag-to-pan photo framing for Home and Lock screens.
 - **Native Work Profile & Focus Mode** — Automatic **Personal / Work** tabs with one-tap Android Work Profile pause/resume, plus a built-in **Focus Mode** that pauses distracting apps, silences notification badges, switches the drawer to a minimal text list, and links directly to Android Digital Wellbeing.
 - **Custom Gestures & Local Notification Badges** — Configure Swipe Up, Swipe Down, and Double Tap (including **Launch Any App**, **Toggle Focus Mode**, and **Toggle Work Profile**), per-icon Swipe-Up actions, optional Face-Down Auto-Lock, and local-only dot or numeric notification badges.
-- **Portable Local Backup & Restore** — Export and restore your entire layout, folders, dock, gestures, and theme settings as a local `.json` file, or import layouts from another launcher's backup archive.
-- **Built-In GitHub Auto-Updater** — Check for new releases directly from GitHub with configurable **Manual**, **Automatic (Daily)**, or **Every 7 Days** schedules and one-tap in-app APK download & install.
+- **Portable Local Backup, One-Tap Widget Restore & Layout Import** — Export and restore your entire layout, folders, dock, gestures, and theme settings as a local `.json` file (with **Tap to Restore Widget** to re-bind widgets right back in place after a fresh install), or import layouts from another launcher's backup archive.
+- **Built-In GitHub Auto-Updater** — Check for new releases directly from GitHub with configurable **Manual**, **Automatic (Daily)**, or **Every 7 Days** schedules, verified APK downloads, and one-tap in-app updates.
 
 ---
 
@@ -53,6 +53,7 @@ Horizon Phone Launcher contains **zero analytics, zero telemetry, and zero ads**
 | `QUERY_ALL_PACKAGES` | List installed Personal and Work Profile apps in the drawer and home screen. |
 | `REQUEST_DELETE_PACKAGES` | Let you uninstall apps directly from the app options menu. |
 | `EXPAND_STATUS_BAR` | Support Swipe Down to expand the notification shade. |
+| `SET_WALLPAPER` | Apply curated Horizon backdrops or cropped gallery photos to your Home and Lock screens. |
 | **Notification Access** *(optional)* | Read active notification counts locally to display dot or numeric app badges. |
 | **Accessibility Service** *(optional)* | Local-only action for Double Tap / Face-Down screen lock (`canRetrieveWindowContent="false"`). |
 
@@ -72,4 +73,4 @@ New to Horizon? Check out the complete [**User Guide**](USER_GUIDE.md) for setup
 ./gradlew assembleRelease
 ```
 
-The minified release APK is written to `app/build/outputs/apk/release/app-release.apk` (~3.0 MB with R8 minification & resource shrinking).
+The minified release APK is written to `app/build/outputs/apk/release/app-release.apk` (~3.1 MB with R8 minification & resource shrinking).

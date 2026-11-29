@@ -75,6 +75,7 @@ Switch between two completely different home screen experiences anytime under **
 - **Add a widget:** Long-press empty space on Home → **Add Widget**, search or browse by app, and tap any size button (`2×1`, `2×2`, `4×1`, `4×2`, or tap the card for its default size).
 - **Resize a widget:** Long-press the widget → **Resize** (or hold still until the resize handles appear), then drag any of the **4 edge handles** (top, bottom, left, right). Tap outside the widget when finished.
 - **Widget Rounded Corners:** Customize corner roundness (`0dp` Sharp up to `34dp` Extra Round) under **Horizon Settings → Appearance → Widget Corners**.
+- **Tap to Restore Widget (After Backup Restore):** If you restore a Horizon JSON backup after a fresh install or on a new phone, Android revokes old widget IDs. Horizon preserves each widget's page, grid position, and size as a **Tap to Restore Widget** card — tap it to re-bind the widget right back in place (opening its config screen automatically if needed), or long-press to remove it.
 
 ### Lock Home Layout
 - Enable **Lock Home Layout** under **Horizon Settings → Workspace & Dock** to prevent accidental drags, resizes, or removals.
@@ -115,7 +116,7 @@ The **Appearance** tab, **Workspace & Dock**, and **App Drawer** settings all fe
 
 ### Horizon Wallpaper Picker
 Open from Home long-press → **Wallpaper & Style**, or **Horizon Settings → Appearance → Horizon Wallpaper Picker**:
-- **My Photos** — Pick any image from your phone's gallery with a live preview.
+- **My Photos** — Pick any photo from your gallery and frame it in a **full-screen 1:1 phone-shaped crop popup** with **pinch-to-zoom (`1.0×`–`3.5×`)** and **drag-to-pan** centering. *(When **Infinite Scrolling** is enabled, Horizon automatically prepares a wide parallax canvas instead of locking a static crop.)*
 - **Horizon Collection** — Choose from 9 curated HD backdrops (*Horizon Aurora*, *OLED Abyss*, *Midnight Dusk*, *Sunset Ember*, *Emerald Night*, *Ocean Depth*, *Frosted Dawn*, *Pure OLED Black*, *Matte Charcoal*).
 - **Target Selector** — Apply to **Home**, **Lock**, or **Home & Lock**, or jump to Android's **System Picker** for live wallpapers.
 
@@ -163,7 +164,7 @@ Under **Horizon Settings → Notification Badges**:
 ## 9. Backup, Restore & Importing Layouts
 
 Under **Horizon Settings → Backup & Reset**:
-- **Local JSON Backup:** Tap **Export** to save your complete layout, folders, dock, hidden apps, gestures, and theme settings as a local `.json` file. Tap **Restore** anytime to reload it.
+- **Local JSON Backup:** Tap **Export** to save your complete layout, folders, widgets, dock, hidden apps, gestures, and theme settings as a local `.json` file. Tap **Restore** anytime to reload it — any restored widgets appear as **Tap to Restore Widget** placeholders so you can re-bind them in place with a single tap.
 - **Import from Another Launcher:**
   - **Import Launcher Backup File** — Pick a backup file exported by another Android launcher (`.zip` / backup archives containing a Launcher3 SQLite database, standalone `.db`, `.xml`, or `.json`) to bring over your apps, folders, and dock.
   - **Scan Installed Launchers** — Checks installed home apps for readable layout providers (modern stock launchers restrict direct database access via Android's sandbox, so exporting a backup file is recommended).
@@ -178,7 +179,7 @@ Under **Horizon Settings → About & Updates**:
   - **Manual** — Only checks when you tap **Check for Updates Now**.
   - **Auto** — Checks GitHub Releases automatically once every 24 hours.
   - **7 Days** *(default)* — Checks GitHub Releases automatically once a week.
-- When an update is found, tap **Download & Install Update** to download the official APK with a live progress bar and launch Android's package installer directly.
+- When an update is found, tap **Download & Install Update** to download the official APK with a live progress bar. Horizon verifies the download size and signing certificate before launching Android's package installer.
 
 ---
 
@@ -189,5 +190,7 @@ Under **Horizon Settings → About & Updates**:
 | **Work Profile toggle asks for Default Home app** | Android only permits the active Default Home app to toggle Work Profile quiet mode. Tap **Horizon Settings → Default** and select **Horizon Phone Launcher**. |
 | **Double-Tap Lock Screen doesn't lock** | Enable **Horizon Gestures** under **Horizon Settings → Gestures & Actions → Enable Accessibility Service**. |
 | **Badges aren't showing** | Enable **Notification Access** under **Horizon Settings → Notification Badges** and select **Dots** or **Counts**. |
+| **Widgets show "Tap to Restore Widget" after restoring a backup** | Android invalidates old widget IDs after a fresh install or device transfer. Tap each **Tap to Restore Widget** card to re-bind the widget right back into its exact page, position, and size (or long-press to remove it). |
+| **"App not installed" when updating or reinstalling** | Make sure no older build signed with a different key remains in either your **Personal** or **Work** profile (`Settings → Apps → Horizon Phone Launcher → Uninstall for all users`), then install the latest release APK. |
 | **Can't install an in-app update** | When prompted, allow **Install unknown apps** for Horizon Phone Launcher, then tap **Install Update** again. |
 | **How do I find a setting quickly?** | Use the **Search settings...** bar at the top of **Horizon Settings** to filter any category instantly. |
