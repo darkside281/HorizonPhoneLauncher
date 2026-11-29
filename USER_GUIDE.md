@@ -101,7 +101,7 @@ Under **Horizon Settings → App Drawer**:
   - **Icon Grid** — Classic app grid with optional **Quick Launch** row at the top.
   - **Auto-Categories** — Automatic category filter chips (*Communication*, *Media*, *Games*, *Productivity*, *Maps*, *News*, *Utilities*).
   - **Minimal Text List** — Distraction-free text-only list.
-- **Drawer Grid Size (6×6 Drawable Grid):** Tap or drag across the interactive 6×6 grid to draw your exact `columns × rows` layout (`2×2` up to `6×6`). This controls both **Vertical** row density and **Horizontal** items per page.
+- **Drawer Grid Size (6×6 Drawable Grid):** Tap or drag across the interactive 6×6 grid to draw your exact `columns × rows` layout (`2×2` up to `6×6`, default `4×5`). This controls both **Vertical** row density and **Horizontal** items per page.
 - **Scroll Direction:** Choose **Vertical** (with a smooth draggable right-side scrollbar & floating letter preview) or **Horizontal** (paged).
 - **Auto-Scaling App Labels:** Long single-word app names automatically scale down to fit cleanly on one line without mid-word breaks.
 - **Hidden Apps:** Long-press any app in the App Drawer → **Hide from App Drawer**. Unhide anytime under **App Drawer → Manage Hidden Apps**.
@@ -116,7 +116,7 @@ The **Appearance** tab, **Workspace & Dock**, and **App Drawer** settings all fe
 
 ### Horizon Wallpaper Picker
 Open from Home long-press → **Wallpaper & Style**, or **Horizon Settings → Appearance → Horizon Wallpaper Picker**:
-- **My Photos** — Pick any photo from your gallery and frame it in a **full-screen 1:1 phone-shaped crop popup** with **pinch-to-zoom (`1.0×`–`3.5×`)** and **drag-to-pan** centering. *(When **Infinite Scrolling** is enabled, Horizon automatically prepares a wide parallax canvas instead of locking a static crop.)*
+- **My Photos** — Pick any photo from your gallery and frame it in a **full-screen phone-shaped crop preview** (matching your exact screen aspect ratio) with **pinch-to-zoom (`1.0×`–`3.5×`)** and **drag-to-pan** centering. *(When **Infinite Scrolling** is enabled, Horizon automatically prepares a wide parallax canvas instead of locking a static crop.)*
 - **Horizon Collection** — Choose from 9 curated HD backdrops (*Horizon Aurora*, *OLED Abyss*, *Midnight Dusk*, *Sunset Ember*, *Emerald Night*, *Ocean Depth*, *Frosted Dawn*, *Pure OLED Black*, *Matte Charcoal*).
 - **Target Selector** — Apply to **Home**, **Lock**, or **Home & Lock**, or jump to Android's **System Picker** for live wallpapers.
 
@@ -176,9 +176,9 @@ Under **Horizon Settings → Backup & Reset**:
 
 Under **Horizon Settings → About & Updates**:
 - Choose your update check schedule:
-  - **Manual** — Only checks when you tap **Check for Updates Now**.
-  - **Auto** — Checks GitHub Releases automatically once every 24 hours.
-  - **7 Days** *(default)* — Checks GitHub Releases automatically once a week.
+  - **Manual** (*Manual Only*) — Only checks when you tap **Check for Updates Now**.
+  - **Auto** (*Automatic (Daily)*) — Checks GitHub Releases automatically once every 24 hours.
+  - **7 Days** (*Every 7 Days*, default) — Checks GitHub Releases automatically once a week.
 - When an update is found, tap **Download & Install Update** to download the official APK with a live progress bar. Horizon verifies the download size and signing certificate before launching Android's package installer.
 
 ---
