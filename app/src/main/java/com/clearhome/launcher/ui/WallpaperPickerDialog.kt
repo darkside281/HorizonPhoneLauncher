@@ -446,20 +446,29 @@ fun WallpaperPickerDialog(
                                 val result = runCatching {
                                     val wm = WallpaperManager.getInstance(context)
                                     val dm = context.resources.displayMetrics
-                                    val targetW = dm.widthPixels.coerceAtLeast(1080)
-                                    val targetH = dm.heightPixels.coerceAtLeast(1920)
+                                    val screenW = dm.widthPixels.coerceAtLeast(1080)
+                                    val screenH = dm.heightPixels.coerceAtLeast(1920)
+                                    val targetW = if (isInfiniteWallpaper) {
+                                        wm.desiredMinimumWidth.takeIf { it > screenW } ?: (screenW * 2)
+                                    } else screenW
+                                    val targetH = if (isInfiniteWallpaper) {
+                                        wm.desiredMinimumHeight.takeIf { it >= screenH } ?: screenH
+                                    } else screenH
                                     val rawBitmap = when {
-                                        uri != null -> decodeScaledBitmapFromUri(context, uri, targetW * 2, targetH * 2)
+                                        uri != null -> decodeScaledBitmapFromUri(context, uri, targetW, targetH)
                                             ?: throw IllegalStateException("Could not decode image")
                                         preset != null -> renderCuratedWallpaperBitmap(preset, targetW, targetH)
                                         else -> throw IllegalStateException("Select a wallpaper first")
                                     }
                                     val finalBitmap = if (!isInfiniteWallpaper && (cropZoom > 1.02f || cropBiasX != 0f || cropBiasY != 0f || uri != null)) {
-                                        cropBitmapWithBias(rawBitmap, targetW, targetH, cropBiasX, cropBiasY, cropZoom)
+                                        cropBitmapWithBias(rawBitmap, screenW, screenH, cropBiasX, cropBiasY, cropZoom).also {
+                                            if (it !== rawBitmap) rawBitmap.recycle()
+                                        }
                                     } else {
                                         rawBitmap
                                     }
                                     wm.setBitmap(finalBitmap, null, true, flag)
+                                    finalBitmap.recycle()
                                     preset?.name ?: "Custom photo"
                                 }
                                 withContext(Dispatchers.Main) {
@@ -611,20 +620,29 @@ fun WallpaperPickerDialog(
                     val result = runCatching {
                         val wm = WallpaperManager.getInstance(context)
                         val dm = context.resources.displayMetrics
-                        val targetW = dm.widthPixels.coerceAtLeast(1080)
-                        val targetH = dm.heightPixels.coerceAtLeast(1920)
+                        val screenW = dm.widthPixels.coerceAtLeast(1080)
+                        val screenH = dm.heightPixels.coerceAtLeast(1920)
+                        val targetW = if (isInfiniteWallpaper) {
+                            wm.desiredMinimumWidth.takeIf { it > screenW } ?: (screenW * 2)
+                        } else screenW
+                        val targetH = if (isInfiniteWallpaper) {
+                            wm.desiredMinimumHeight.takeIf { it >= screenH } ?: screenH
+                        } else screenH
                         val rawBitmap = if (uri != null) {
-                            decodeScaledBitmapFromUri(context, uri, targetW * 2, targetH * 2)
+                            decodeScaledBitmapFromUri(context, uri, targetW, targetH)
                                 ?: throw IllegalStateException("Could not decode image")
                         } else {
                             fullCropBmp
                         }
                         val finalBitmap = if (!isInfiniteWallpaper) {
-                            cropBitmapWithBias(rawBitmap, targetW, targetH, bx, by, z)
+                            cropBitmapWithBias(rawBitmap, screenW, screenH, bx, by, z).also {
+                                if (rawBitmap !== fullCropBmp && it !== rawBitmap) rawBitmap.recycle()
+                            }
                         } else {
                             rawBitmap
                         }
                         wm.setBitmap(finalBitmap, null, true, flag)
+                        if (finalBitmap !== fullCropBmp) finalBitmap.recycle()
                         "Custom photo"
                     }
                     withContext(Dispatchers.Main) {
@@ -878,14 +896,22 @@ private fun decodeScaledBitmapFromUri(
     reqHeight: Int,
 ): Bitmap? {
     return runCatching {
-        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
-        var sample = 1
-        while (opts.outWidth / (sample * 2) >= reqWidth && opts.outHeight / (sample * 2) >= reqHeight) {
-            sample *= 2
+        // ImageDecoder (API 28+) automatically handles JPEG EXIF rotation and color spaces
+        val source = android.graphics.ImageDecoder.createSource(context.contentResolver, uri)
+        android.graphics.ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            decoder.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+            val srcW = info.size.width.coerceAtLeast(1)
+            val srcH = info.size.height.coerceAtLeast(1)
+            val maxW = (reqWidth * 2).coerceAtLeast(1080)
+            val maxH = (reqHeight * 2).coerceAtLeast(1920)
+            val scale = minOf(maxW.toFloat() / srcW, maxH.toFloat() / srcH, 1f)
+            if (scale < 1f) {
+                decoder.setTargetSize(
+                    (srcW * scale).toInt().coerceAtLeast(1),
+                    (srcH * scale).toInt().coerceAtLeast(1),
+                )
+            }
         }
-        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
-        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, decodeOpts) }
     }.getOrNull()
 }
 

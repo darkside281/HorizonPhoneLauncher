@@ -91,11 +91,12 @@ fun WidgetPickerDialog(
     appWidgetManager: AppWidgetManager,
     maxColumns: Int,
     maxRows: Int,
+    refreshKey: Int = 0,
     onSelectWidget: (AppWidgetProviderInfo, Int, Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    val groups = remember(maxColumns, maxRows) {
+    val groups = remember(appWidgetManager, maxColumns, maxRows, refreshKey) {
         loadWidgetGroups(context, appWidgetManager, maxColumns, maxRows)
     }
 

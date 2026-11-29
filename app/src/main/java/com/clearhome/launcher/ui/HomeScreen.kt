@@ -1398,6 +1398,7 @@ fun HomeScreen(
             appWidgetManager = appWidgetManager,
             maxColumns = config.homeColumns,
             maxRows = config.homeRows,
+            refreshKey = visibleApps.size,
             onSelectWidget = { providerInfo, cols, rows ->
                 showWidgetPicker = false
                 onSelectWidgetProvider(providerInfo, cols, rows)
