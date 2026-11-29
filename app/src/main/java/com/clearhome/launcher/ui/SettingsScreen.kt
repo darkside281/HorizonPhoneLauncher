@@ -158,7 +158,7 @@ private enum class SettingsPage(
     ),
     ABOUT(
         title = "About & Updates",
-        subtitle = "Version 1.0.1, GitHub auto-updater & privacy",
+        subtitle = "Version 1.0.2, GitHub auto-updater & privacy",
         icon = Icons.Default.Info,
         keywords = "about version logo privacy updates check download github automatic weekly manual",
     ),
@@ -745,7 +745,7 @@ fun SettingsScreen(
                                     .padding(horizontal = 8.dp, vertical = 2.dp),
                             ) {
                                 Text(
-                                    text = "v1.0.1",
+                                    text = "v1.0.2",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFF090D1C),
@@ -2403,8 +2403,8 @@ private fun AboutScreen(
     val updateState by viewModel.updateState.collectAsState()
     val versionName = remember {
         runCatching {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.0.1"
-        }.getOrDefault("1.0.1")
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.0.2"
+        }.getOrDefault("1.0.2")
     }
     val appIconBitmap = remember {
         runCatching {

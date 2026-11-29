@@ -61,7 +61,7 @@ object GitHubUpdater {
 
             val releases = json.parseToJsonElement(body).jsonArray
             val pkgInfo = runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()
-            val currentVersion = pkgInfo?.versionName.orEmpty().ifBlank { "1.0.1" }
+            val currentVersion = pkgInfo?.versionName.orEmpty().ifBlank { "1.0.2" }
             val installedTimeMs = pkgInfo?.lastUpdateTime ?: 0L
 
             for (element in releases) {
