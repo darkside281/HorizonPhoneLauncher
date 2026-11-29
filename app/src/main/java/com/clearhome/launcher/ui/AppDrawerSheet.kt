@@ -1051,40 +1051,48 @@ fun AppDrawerSheet(
                             }
                         }
                     }
-                    FilledTonalButton(
-                        onClick = {
-                            viewModel.addAppToHome(app.key)
-                            contextMenuApp = null
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Default.Home, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Add to Home Screen")
-                    }
-                    FilledTonalButton(
-                        onClick = {
-                            viewModel.addAppToDock(app.key)
-                            contextMenuApp = null
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Default.PushPin, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Pin to Dock")
-                    }
-                    if (existingFolders.isNotEmpty()) {
+                    if (!config.lockHomeLayout) {
                         FilledTonalButton(
                             onClick = {
-                                folderPickerApp = app
+                                viewModel.addAppToHome(app.key)
                                 contextMenuApp = null
                             },
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Icon(Icons.Default.CreateNewFolder, contentDescription = null)
+                            Icon(Icons.Default.Home, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text("Add to Folder")
+                            Text("Add to Home Screen")
                         }
+                        FilledTonalButton(
+                            onClick = {
+                                viewModel.addAppToDock(app.key)
+                                contextMenuApp = null
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(Icons.Default.PushPin, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Pin to Dock")
+                        }
+                        if (existingFolders.isNotEmpty()) {
+                            FilledTonalButton(
+                                onClick = {
+                                    folderPickerApp = app
+                                    contextMenuApp = null
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Icon(Icons.Default.CreateNewFolder, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text("Add to Folder")
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = "Home layout is locked. Unlock in Settings or the Home menu to add apps to Home or Dock.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     OutlinedButton(
                         onClick = {

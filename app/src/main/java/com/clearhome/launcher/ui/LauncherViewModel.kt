@@ -109,7 +109,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
         viewModelScope.launch {
             appRepository.newlyInstalledApps.collect { newApp ->
-                if (_config.value.addNewAppsToHome) {
+                if (_config.value.addNewAppsToHome && !_config.value.lockHomeLayout) {
                     val cfg = _config.value
                     val alreadyPlaced = cfg.homeItems.any { item ->
                         when (item) {
@@ -444,6 +444,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun addAppToHome(appKey: String, preferredPage: Int = _currentPage.value) {
         val cfg = _config.value
+        if (cfg.lockHomeLayout) {
+            showMessage("Home layout is locked")
+            return
+        }
         val slot = findFirstFreeCell(cfg, preferredPage)
         if (slot == null) {
             showMessage("Home screen is full. Add a page or increase grid size in Settings.")
@@ -464,6 +468,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun addAppToDock(appKey: String) {
         val cfg = _config.value
+        if (cfg.lockHomeLayout) {
+            showMessage("Home layout is locked")
+            return
+        }
         val usedPositions = cfg.dockItems.map { it.position }.toSet()
         val freePos = (0 until cfg.dockColumns).firstOrNull { it !in usedPositions }
         if (freePos == null) {
@@ -482,6 +490,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun createFolderOnHome(name: String, appKeys: List<String>, preferredPage: Int = _currentPage.value) {
         val cfg = _config.value
+        if (cfg.lockHomeLayout) {
+            showMessage("Home layout is locked")
+            return
+        }
         val slot = findFirstFreeCell(cfg, preferredPage)
         if (slot == null) {
             showMessage("No free space on Home screen for a new folder.")
@@ -501,6 +513,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun addAppToFolder(folderId: String, appKey: String) {
+        if (_config.value.lockHomeLayout) {
+            showMessage("Home layout is locked")
+            return
+        }
         updateConfig { cfg ->
             val updatedHome = cfg.homeItems.map { item ->
                 if (item is HomeItem.FolderItem && item.id == folderId) {
@@ -653,6 +669,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         preferredPage: Int = _currentPage.value,
     ) {
         val cfg = _config.value
+        if (cfg.lockHomeLayout) {
+            showMessage("Home layout is locked")
+            return
+        }
         val clampedCols = colSpan.coerceIn(1, cfg.homeColumns)
         val clampedRows = rowSpan.coerceIn(1, cfg.homeRows)
         val slot = findFreeArea(cfg, preferredPage, clampedCols, clampedRows)
