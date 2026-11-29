@@ -289,6 +289,7 @@ class MainActivity : ComponentActivity() {
 
                     if (showWallpaperPicker) {
                         WallpaperPickerDialog(
+                            isInfiniteWallpaper = launcherConfig.infiniteScrolling,
                             onOpenSystemWallpaperPicker = { openWallpaperPicker() },
                             onWallpaperApplied = { msg -> viewModel.showMessage(msg) },
                             onDismiss = { showWallpaperPicker = false },

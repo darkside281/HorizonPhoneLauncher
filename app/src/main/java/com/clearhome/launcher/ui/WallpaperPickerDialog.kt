@@ -17,6 +17,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,17 +54,20 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -157,6 +161,7 @@ private val curatedWallpapers = listOf(
 
 @Composable
 fun WallpaperPickerDialog(
+    isInfiniteWallpaper: Boolean = false,
     onOpenSystemWallpaperPicker: () -> Unit,
     onWallpaperApplied: (String) -> Unit,
     onDismiss: () -> Unit,
@@ -168,6 +173,8 @@ fun WallpaperPickerDialog(
     var customPhotoUri by remember { mutableStateOf<Uri?>(null) }
     var customPreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var targetFlag by remember { mutableIntStateOf(WallpaperManager.FLAG_SYSTEM) } // Home, Lock, or Both
+    var cropBiasX by remember { mutableFloatStateOf(0f) } // -1f..1f (horizontal pan)
+    var cropBiasY by remember { mutableFloatStateOf(0f) } // -1f..1f (vertical pan)
     var isApplying by remember { mutableStateOf(false) }
 
     val galleryPicker = rememberLauncherForActivityResult(
@@ -176,6 +183,8 @@ fun WallpaperPickerDialog(
         if (uri == null) return@rememberLauncherForActivityResult
         customPhotoUri = uri
         selectedPreset = null
+        cropBiasX = 0f
+        cropBiasY = 0f
         scope.launch(Dispatchers.IO) {
             val bmp = decodeScaledBitmapFromUri(context, uri, 900, 1600)
             withContext(Dispatchers.Main) {
@@ -230,6 +239,11 @@ fun WallpaperPickerDialog(
                         .padding(horizontal = 16.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
+                    val previewAlignment = if (isInfiniteWallpaper) {
+                        Alignment.Center
+                    } else {
+                        BiasAlignment(cropBiasX, cropBiasY)
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -239,6 +253,20 @@ fun WallpaperPickerDialog(
                                 width = 1.dp,
                                 color = MaterialTheme.colorScheme.outlineVariant,
                                 shape = RoundedCornerShape(24.dp),
+                            )
+                            .then(
+                                if (!isInfiniteWallpaper) {
+                                    Modifier.pointerInput(Unit) {
+                                        detectDragGestures { change, dragAmount ->
+                                            change.consume()
+                                            val w = size.width.toFloat().coerceAtLeast(1f)
+                                            val h = size.height.toFloat().coerceAtLeast(1f)
+                                            // Dragging image right reveals the left side (decreases bias)
+                                            cropBiasX = (cropBiasX - (dragAmount.x / (w * 0.45f))).coerceIn(-1f, 1f)
+                                            cropBiasY = (cropBiasY - (dragAmount.y / (h * 0.45f))).coerceIn(-1f, 1f)
+                                        }
+                                    }
+                                } else Modifier
                             ),
                     ) {
                         val photoBmp = customPreviewBitmap
@@ -248,6 +276,7 @@ fun WallpaperPickerDialog(
                                 bitmap = photoBmp.asImageBitmap(),
                                 contentDescription = "Selected photo wallpaper",
                                 contentScale = ContentScale.Crop,
+                                alignment = previewAlignment,
                                 modifier = Modifier.fillMaxSize(),
                             )
                         } else if (preset != null) {
@@ -258,6 +287,7 @@ fun WallpaperPickerDialog(
                                 bitmap = rendered.asImageBitmap(),
                                 contentDescription = preset.name,
                                 contentScale = ContentScale.Crop,
+                                alignment = previewAlignment,
                                 modifier = Modifier.fillMaxSize(),
                             )
                         }
@@ -293,21 +323,49 @@ fun WallpaperPickerDialog(
                                 }
                             }
 
-                            // Mini simulated dock
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(Color.Black.copy(alpha = 0.28f))
-                                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            // Manual centering hint / Reset pill (ignored if Infinite Scrolling is on)
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                listOf(Color(0xFF22C55E), Color(0xFF38BDF8), Color(0xFFF59E0B), Color(0xFFF472B6)).forEach { c ->
-                                    Box(
-                                        modifier = Modifier
-                                            .size(20.dp)
-                                            .clip(CircleShape)
-                                            .background(c),
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = Color.Black.copy(alpha = 0.48f),
+                                    modifier = if (!isInfiniteWallpaper && (cropBiasX != 0f || cropBiasY != 0f)) {
+                                        Modifier.clip(RoundedCornerShape(12.dp)).clickable {
+                                            cropBiasX = 0f
+                                            cropBiasY = 0f
+                                        }
+                                    } else Modifier,
+                                ) {
+                                    Text(
+                                        text = when {
+                                            isInfiniteWallpaper -> "Infinite Scrolling on • Auto-centered"
+                                            cropBiasX != 0f || cropBiasY != 0f -> "Tap to Reset Center"
+                                            else -> "Drag preview to center wallpaper"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White.copy(alpha = 0.92f),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
                                     )
+                                }
+
+                                // Mini simulated dock
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(Color.Black.copy(alpha = 0.28f))
+                                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                ) {
+                                    listOf(Color(0xFF22C55E), Color(0xFF38BDF8), Color(0xFFF59E0B), Color(0xFFF472B6)).forEach { c ->
+                                        Box(
+                                            modifier = Modifier
+                                                .size(20.dp)
+                                                .clip(CircleShape)
+                                                .background(c),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -365,13 +423,18 @@ fun WallpaperPickerDialog(
                                     val dm = context.resources.displayMetrics
                                     val targetW = dm.widthPixels.coerceAtLeast(1080)
                                     val targetH = dm.heightPixels.coerceAtLeast(1920)
-                                    val bitmap = when {
-                                        uri != null -> decodeScaledBitmapFromUri(context, uri, targetW, targetH)
+                                    val rawBitmap = when {
+                                        uri != null -> decodeScaledBitmapFromUri(context, uri, targetW * 2, targetH * 2)
                                             ?: throw IllegalStateException("Could not decode image")
                                         preset != null -> renderCuratedWallpaperBitmap(preset, targetW, targetH)
                                         else -> throw IllegalStateException("Select a wallpaper first")
                                     }
-                                    wm.setBitmap(bitmap, null, true, flag)
+                                    val finalBitmap = if (!isInfiniteWallpaper && (cropBiasX != 0f || cropBiasY != 0f || uri != null)) {
+                                        cropBitmapWithBias(rawBitmap, targetW, targetH, cropBiasX, cropBiasY)
+                                    } else {
+                                        rawBitmap
+                                    }
+                                    wm.setBitmap(finalBitmap, null, true, flag)
                                     preset?.name ?: "Custom photo"
                                 }
                                 withContext(Dispatchers.Main) {
@@ -458,6 +521,8 @@ fun WallpaperPickerDialog(
                                     selectedPreset = preset
                                     customPhotoUri = null
                                     customPreviewBitmap = null
+                                    cropBiasX = 0f
+                                    cropBiasY = 0f
                                 },
                         ) {
                             Image(
@@ -490,6 +555,41 @@ fun WallpaperPickerDialog(
             }
         }
     }
+}
+
+private fun cropBitmapWithBias(
+    source: Bitmap,
+    targetWidth: Int,
+    targetHeight: Int,
+    biasX: Float, // -1f..1f
+    biasY: Float, // -1f..1f
+): Bitmap {
+    val srcW = source.width.toFloat().coerceAtLeast(1f)
+    val srcH = source.height.toFloat().coerceAtLeast(1f)
+    val dstW = targetWidth.toFloat().coerceAtLeast(1f)
+    val dstH = targetHeight.toFloat().coerceAtLeast(1f)
+
+    // Scale to fill target dimensions (center-crop scale)
+    val scale = maxOf(dstW / srcW, dstH / srcH)
+    val scaledW = srcW * scale
+    val scaledH = srcH * scale
+
+    // Extra overflow that can be panned horizontally or vertically
+    val overflowX = (scaledW - dstW).coerceAtLeast(0f)
+    val overflowY = (scaledH - dstH).coerceAtLeast(0f)
+
+    // bias -1 -> align start (0), bias 0 -> center (-overflow/2), bias +1 -> align end (-overflow)
+    val tx = -overflowX * ((biasX.coerceIn(-1f, 1f) + 1f) / 2f)
+    val ty = -overflowY * ((biasY.coerceIn(-1f, 1f) + 1f) / 2f)
+
+    val out = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(out)
+    val matrix = android.graphics.Matrix().apply {
+        postScale(scale, scale)
+        postTranslate(tx, ty)
+    }
+    canvas.drawBitmap(source, matrix, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+    return out
 }
 
 private fun decodeScaledBitmapFromUri(
