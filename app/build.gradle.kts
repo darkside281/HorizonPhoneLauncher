@@ -1,7 +1,16 @@
+import java.util.Properties
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.kotlin.serialization)
+}
+
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps = Properties().apply {
+  if (keystorePropsFile.exists()) {
+    keystorePropsFile.inputStream().use { load(it) }
+  }
 }
 
 android {
@@ -15,11 +24,23 @@ android {
     versionName = "1.0.3"
   }
 
+  signingConfigs {
+    val storePath = keystoreProps.getProperty("storeFile") ?: System.getenv("HORIZON_KEYSTORE_PATH")
+    if (!storePath.isNullOrBlank()) {
+      create("release") {
+        storeFile = file(storePath)
+        storePassword = keystoreProps.getProperty("storePassword") ?: System.getenv("HORIZON_KEYSTORE_PASSWORD")
+        keyAlias = keystoreProps.getProperty("keyAlias") ?: System.getenv("HORIZON_KEY_ALIAS")
+        keyPassword = keystoreProps.getProperty("keyPassword") ?: System.getenv("HORIZON_KEY_PASSWORD")
+      }
+    }
+  }
+
   buildTypes {
     release {
       isMinifyEnabled = true
       isShrinkResources = true
-      signingConfig = signingConfigs.getByName("debug")
+      signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
   }
@@ -80,9 +101,4 @@ dependencies {
   androidTestImplementation(libs.androidx.test.ext.junit)
   androidTestImplementation(libs.androidx.test.runner)
   androidTestImplementation(libs.androidx.test.espresso.core)
-
-  // Navigation
-  implementation(libs.androidx.navigation3.ui)
-  implementation(libs.androidx.navigation3.runtime)
-  implementation(libs.androidx.lifecycle.viewmodel.navigation3)
 }

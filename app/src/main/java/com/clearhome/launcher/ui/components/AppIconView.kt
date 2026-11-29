@@ -97,7 +97,7 @@ fun AppIconTile(
     onSwipeUp: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    val bitmap = rememberDrawableBitmap(entry.icon, entry.key)
+    val bitmap = entry.icon
     val swipeModifier = if (onSwipeUp != null) {
         Modifier.pointerInput(entry.key, onSwipeUp) {
             var totalDragY = 0f
@@ -181,6 +181,7 @@ fun AppIconTile(
 fun FolderIconTile(
     name: String,
     previewApps: List<AppEntry>,
+    folderKey: Any = name,
     iconSize: Dp = 54.dp,
     iconShape: IconShapeStyle = IconShapeStyle.ROUNDED_SQUARE,
     folderBackgroundColor: Color? = null,
@@ -194,7 +195,7 @@ fun FolderIconTile(
     modifier: Modifier = Modifier,
 ) {
     val swipeModifier = if (onSwipeUp != null) {
-        Modifier.pointerInput(name, onSwipeUp) {
+        Modifier.pointerInput(folderKey, onSwipeUp) {
             var totalDragY = 0f
             var fired = false
             detectVerticalDragGestures(
@@ -251,7 +252,7 @@ fun FolderIconTile(
                                 val app = miniApps.getOrNull(rowIdx * 2 + colIdx)
                                 Box(modifier = Modifier.weight(1f).fillMaxSize()) {
                                     if (app != null) {
-                                        val bmp = rememberDrawableBitmap(app.icon, app.key)
+                                        val bmp = app.icon
                                         if (bmp != null) {
                                             Image(
                                                 bitmap = bmp,
@@ -294,7 +295,15 @@ private fun AutoScalingAppLabel(
 ) {
     val trimmed = text.trim()
     val isSingleWord = !trimmed.contains(' ') && !trimmed.contains('-') && !trimmed.contains('\n')
-    var fontSizeSp by remember(trimmed) { mutableFloatStateOf(11f) }
+    val initialFontSize = if (isSingleWord) {
+        when {
+            trimmed.length >= 14 -> 8.2f
+            trimmed.length >= 12 -> 9.0f
+            trimmed.length >= 10 -> 10.0f
+            else -> 11.0f
+        }
+    } else 11.0f
+    var fontSizeSp by remember(trimmed) { mutableFloatStateOf(initialFontSize) }
     val minFontSizeSp = if (isSingleWord) 7.5f else 8.0f
 
     Text(
@@ -331,7 +340,7 @@ private fun AutoScalingAppLabel(
                 splitMidWord
             }
             if (needsShrink) {
-                fontSizeSp = (fontSizeSp - 0.5f).coerceAtLeast(minFontSizeSp)
+                fontSizeSp = (fontSizeSp - 0.8f).coerceAtLeast(minFontSizeSp)
             }
         },
         modifier = modifier.fillMaxWidth(),

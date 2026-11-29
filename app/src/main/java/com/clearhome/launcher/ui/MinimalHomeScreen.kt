@@ -554,7 +554,7 @@ private fun MinimalAppRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
-    val bitmap = rememberDrawableBitmap(entry.icon, entry.key)
+    val bitmap = entry.icon
     val clipShape = iconShape.toComposeShape()
     Row(
         modifier = Modifier

@@ -10,6 +10,7 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherApps
 import android.content.pm.ShortcutInfo
 import android.graphics.drawable.Drawable
+import androidx.compose.ui.graphics.asImageBitmap
 import android.net.Uri
 import android.os.Build
 import android.os.Process
@@ -74,15 +75,16 @@ class AppRepository(
                 .getOrDefault(emptyList())
             for (info in activities) {
                 val component = info.componentName
+                val entryKey = "${component.packageName}|${component.className}|$serial"
                 val entry = AppEntry(
-                    key = "${component.packageName}|${component.className}|$serial",
+                    key = entryKey,
                     packageName = component.packageName,
                     className = component.className,
                     label = info.label?.toString().orEmpty().ifBlank { component.packageName },
                     userHandle = user,
                     userSerial = serial,
                     isWorkProfile = isWork,
-                    icon = runCatching { info.getBadgedIcon(density) }.getOrNull(),
+                    icon = runCatching { info.getBadgedIcon(density) }.getOrNull()?.toCachedBitmap(entryKey, forceRefresh = true),
                 )
                 _newlyInstalledApps.tryEmit(entry)
             }
@@ -124,8 +126,30 @@ class AppRepository(
         }
     }
 
+    private var refreshJob: kotlinx.coroutines.Job? = null
+    private val iconCache = android.util.LruCache<String, androidx.compose.ui.graphics.ImageBitmap>(256)
+
+    private fun Drawable.toCachedBitmap(cacheKey: String, forceRefresh: Boolean = false): androidx.compose.ui.graphics.ImageBitmap? {
+        if (!forceRefresh) {
+            iconCache.get(cacheKey)?.let { return it }
+        }
+        return runCatching {
+            val sizePx = 128
+            val width = intrinsicWidth.takeIf { it > 0 }?.coerceAtMost(sizePx) ?: sizePx
+            val height = intrinsicHeight.takeIf { it > 0 }?.coerceAtMost(sizePx) ?: sizePx
+            val bitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bitmap)
+            setBounds(0, 0, canvas.width, canvas.height)
+            draw(canvas)
+            val img = bitmap.asImageBitmap()
+            iconCache.put(cacheKey, img)
+            img
+        }.getOrNull()
+    }
+
     fun refresh() {
-        scope.launch(Dispatchers.IO) {
+        refreshJob?.cancel()
+        refreshJob = scope.launch(Dispatchers.IO) {
             val profiles = userManager.userProfiles
             val workHandle = profiles.firstOrNull { it != myUserHandle }
             val isPaused = workHandle?.let { userManager.isQuietModeEnabled(it) } ?: false
@@ -152,7 +176,7 @@ class AppRepository(
                     // Hide ClearHome itself from the drawer so users don't accidentally nest it.
                     if (component.packageName == context.packageName) continue
                     val key = "${component.packageName}|${component.className}|$serial"
-                    val badgedIcon = runCatching { info.getBadgedIcon(density) }.getOrNull()
+                    val badgedIcon = runCatching { info.getBadgedIcon(density) }.getOrNull()?.toCachedBitmap(key)
                     val label = info.label?.toString().orEmpty().ifBlank { component.packageName }
                     val category = classifyApp(info.applicationInfo, component.packageName, label)
                     loaded.add(
@@ -172,7 +196,8 @@ class AppRepository(
             }
 
             // Inject a built-in "Horizon Settings" entry so users can always reach customization from the app list or pin it to Home/Dock
-            val horizonIcon = runCatching { context.packageManager.getApplicationIcon(context.packageName) }.getOrNull()
+            val horizonIcon = runCatching { context.packageManager.getApplicationIcon(context.packageName) }
+                .getOrNull()?.toCachedBitmap(HORIZON_SETTINGS_KEY)
             loaded.add(
                 AppEntry(
                     key = HORIZON_SETTINGS_KEY,
@@ -188,7 +213,9 @@ class AppRepository(
             )
 
             loaded.sortWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
-            _apps.value = loaded
+            if (kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]?.isActive == true) {
+                _apps.value = loaded
+            }
         }
     }
 
@@ -344,17 +371,6 @@ class AppRepository(
                 AppCategory.NEWS
             else -> AppCategory.UTILITIES
         }
-    }
-
-    @SuppressLint("WrongConstant")
-    fun expandStatusBarLegacy(): Boolean {
-        return runCatching {
-            val service = context.getSystemService("statusbar") ?: return false
-            val clazz = Class.forName("android.app.StatusBarManager")
-            val expand = clazz.getMethod("expandNotificationsPanel")
-            expand.invoke(service)
-            true
-        }.getOrDefault(false)
     }
 
     companion object {

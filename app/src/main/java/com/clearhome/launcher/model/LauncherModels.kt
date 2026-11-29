@@ -1,7 +1,7 @@
 package com.clearhome.launcher.model
 
-import android.graphics.drawable.Drawable
 import android.os.UserHandle
+import androidx.compose.ui.graphics.ImageBitmap
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -27,7 +27,7 @@ data class AppEntry(
     val userHandle: UserHandle,
     val userSerial: Long,
     val isWorkProfile: Boolean,
-    val icon: Drawable?,
+    val icon: ImageBitmap?,
     val category: AppCategory = AppCategory.UTILITIES,
 ) {
     val badgeKey: String

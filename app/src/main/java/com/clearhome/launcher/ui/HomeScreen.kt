@@ -802,6 +802,7 @@ fun HomeScreen(
                                         FolderIconTile(
                                             name = item.name,
                                             previewApps = folderApps,
+                                            folderKey = item.id,
                                             iconSize = homeIconDp,
                                             iconShape = config.iconShape,
                                             folderBackgroundColor = config.folderBgTint.colorHex?.let { Color(it).copy(alpha = 0.86f) },
@@ -1138,6 +1139,7 @@ fun HomeScreen(
                                             FolderIconTile(
                                                 name = item.name,
                                                 previewApps = folderApps,
+                                                folderKey = item.id,
                                                 iconSize = dockIconDp,
                                                 iconShape = config.iconShape,
                                                 folderBackgroundColor = config.folderBgTint.colorHex?.let { Color(it).copy(alpha = 0.86f) },

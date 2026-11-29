@@ -88,7 +88,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _returnToFirstPageEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val returnToFirstPageEvents: SharedFlow<Unit> = _returnToFirstPageEvents.asSharedFlow()
 
+    private val saveQueue = MutableSharedFlow<LauncherConfig>(
+        replay = 1,
+        onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST,
+    )
+
     init {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            saveQueue.collect { cfgToSave ->
+                configStore.save(cfgToSave)
+            }
+        }
         appRepository.start()
         viewModelScope.launch {
             allApps.collect { apps ->
@@ -180,7 +190,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun updateConfig(transform: (LauncherConfig) -> LauncherConfig) {
         val updated = transform(_config.value)
         _config.value = updated
-        configStore.save(updated)
+        saveQueue.tryEmit(updated)
     }
 
     fun updateGridDimensions(columns: Int? = null, rows: Int? = null, pageCount: Int? = null) {
@@ -371,8 +381,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             GestureAction.ToggleFocusMode -> toggleFocusMode()
             is GestureAction.LaunchApp -> launchAppByKey(action.appKey)
             GestureAction.ExpandNotifications -> {
-                val ok = ClearHomeAccessibilityService.expandNotifications() ||
-                    appRepository.expandStatusBarLegacy()
+                val ok = ClearHomeAccessibilityService.expandNotifications()
                 if (!ok) {
                     showMessage("Enable Horizon Gestures in Settings > Gestures to expand notifications")
                 }
