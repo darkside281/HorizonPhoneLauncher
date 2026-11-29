@@ -130,14 +130,34 @@ object LauncherImporter {
         return Result.failure(IllegalStateException(reason))
     }
 
+    private const val MAX_BACKUP_BYTES = 25 * 1024 * 1024 // 25 MB safety cap against OOM
+
     fun importFromBackupUri(
         context: Context,
         uri: Uri,
         installedApps: List<AppEntry>,
     ): Result<ImportedLayout> {
+        // Check reported file size first so huge non-backup files (e.g. videos) never cause OOM
+        val reportedSize = runCatching {
+            context.contentResolver.query(
+                uri,
+                arrayOf(android.provider.OpenableColumns.SIZE),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else -1L
+            } ?: -1L
+        }.getOrDefault(-1L)
+        if (reportedSize > MAX_BACKUP_BYTES) {
+            return Result.failure(IllegalArgumentException("Selected file is too large (max 25 MB for launcher backups)."))
+        }
+
         val bytes = runCatching {
-            context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-        }.getOrNull() ?: return Result.failure(IllegalArgumentException("Could not read selected file."))
+            context.contentResolver.openInputStream(uri)?.use { readBytesBounded(it, MAX_BACKUP_BYTES) }
+        }.getOrElse { err ->
+            return Result.failure(err)
+        } ?: return Result.failure(IllegalArgumentException("Could not read selected file."))
 
         if (bytes.isEmpty()) {
             return Result.failure(IllegalArgumentException("Selected backup file is empty."))
@@ -165,6 +185,22 @@ object LauncherImporter {
         return Result.failure(
             IllegalArgumentException("Unsupported backup format. Choose a launcher backup archive (.zip / backup file), SQLite database (.db), XML, or JSON file.")
         )
+    }
+
+    private fun readBytesBounded(input: java.io.InputStream, maxBytes: Int): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(16 * 1024)
+        var total = 0
+        while (true) {
+            val read = input.read(buffer)
+            if (read <= 0) break
+            total += read
+            if (total > maxBytes) {
+                throw IllegalArgumentException("Backup file exceeds the 25 MB size limit.")
+            }
+            out.write(buffer, 0, read)
+        }
+        return out.toByteArray()
     }
 
     private fun isSqliteBytes(bytes: ByteArray): Boolean {
@@ -198,8 +234,9 @@ object LauncherImporter {
                         continue
                     }
                     val entryName = entry.name.lowercase()
-                    val entryBytes = zis.readBytes()
+                    val entryBytes = runCatching { readBytesBounded(zis, MAX_BACKUP_BYTES) }.getOrNull()
                     zis.closeEntry()
+                    if (entryBytes == null) continue
 
                     if (isSqliteBytes(entryBytes)) {
                         val dbResult = parseSqliteBytes(context, entryBytes, installedApps, "Launcher Backup")

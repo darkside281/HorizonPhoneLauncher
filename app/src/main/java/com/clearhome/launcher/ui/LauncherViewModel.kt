@@ -100,10 +100,20 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             appRepository.newlyInstalledApps.collect { newApp ->
                 if (_config.value.addNewAppsToHome) {
-                    val alreadyOnHome = _config.value.homeItems.any {
-                        it is HomeItem.AppShortcut && it.appKey == newApp.key
+                    val cfg = _config.value
+                    val alreadyPlaced = cfg.homeItems.any { item ->
+                        when (item) {
+                            is HomeItem.AppShortcut -> item.appKey == newApp.key
+                            is HomeItem.FolderItem -> newApp.key in item.appKeys
+                            is HomeItem.WidgetItem -> false
+                        }
+                    } || cfg.dockItems.any { dock ->
+                        when (dock) {
+                            is DockItem.DockApp -> dock.appKey == newApp.key
+                            is DockItem.DockFolder -> newApp.key in dock.appKeys
+                        }
                     }
-                    if (!alreadyOnHome) {
+                    if (!alreadyPlaced) {
                         addAppToHome(newApp.key, preferredPage = 0)
                     }
                 }
@@ -740,6 +750,21 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val cfg = _config.value
         val clampedPos = targetPos.coerceIn(0, (cfg.dockColumns - 1).coerceAtLeast(0))
         val homeItem = cfg.homeItems.firstOrNull { it.id == itemId } ?: return
+        val displacedDock = cfg.dockItems.firstOrNull { it.position == clampedPos }
+
+        // Dropping a Home app onto an existing Dock Folder merges it into that Dock Folder
+        if (homeItem is HomeItem.AppShortcut && displacedDock is DockItem.DockFolder) {
+            val updatedDock = cfg.dockItems.map { d ->
+                if (d is DockItem.DockFolder && d.id == displacedDock.id) {
+                    d.copy(appKeys = (d.appKeys + homeItem.appKey).distinct())
+                } else d
+            }
+            val updatedHome = cfg.homeItems.filterNot { it.id == itemId }
+            updateConfig { it.copy(homeItems = updatedHome, dockItems = updatedDock) }
+            showMessage("Added to \"${displacedDock.name}\"")
+            return
+        }
+
         val newDockItem: DockItem = when (homeItem) {
             is HomeItem.AppShortcut -> DockItem.DockApp(
                 id = UUID.randomUUID().toString(),
@@ -758,7 +783,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             is HomeItem.WidgetItem -> return
         }
 
-        val displacedDock = cfg.dockItems.firstOrNull { it.position == clampedPos }
         val updatedDock = cfg.dockItems.filterNot { it.position == clampedPos } + newDockItem
         var updatedHome = cfg.homeItems.filterNot { it.id == itemId }
 
@@ -1111,8 +1135,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val result = configStore.importBackupJson(rawJson)
         return result.fold(
             onSuccess = { restored ->
-                _config.value = restored
-                configStore.save(restored)
+                val sanitized = deduplicateItemIds(restored)
+                _config.value = sanitized
+                configStore.save(sanitized)
                 showMessage("Backup restored successfully")
                 true
             },
@@ -1121,6 +1146,32 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 false
             },
         )
+    }
+
+    private fun deduplicateItemIds(cfg: LauncherConfig): LauncherConfig {
+        val seenIds = mutableSetOf<String>()
+        val safeHome = cfg.homeItems.map { item ->
+            if (seenIds.add(item.id)) item else {
+                val freshId = UUID.randomUUID().toString()
+                seenIds.add(freshId)
+                when (item) {
+                    is HomeItem.AppShortcut -> item.copy(id = freshId)
+                    is HomeItem.FolderItem -> item.copy(id = freshId)
+                    is HomeItem.WidgetItem -> item.copy(id = freshId)
+                }
+            }
+        }
+        val safeDock = cfg.dockItems.map { item ->
+            if (seenIds.add(item.id)) item else {
+                val freshId = UUID.randomUUID().toString()
+                seenIds.add(freshId)
+                when (item) {
+                    is DockItem.DockApp -> item.copy(id = freshId)
+                    is DockItem.DockFolder -> item.copy(id = freshId)
+                }
+            }
+        }
+        return cfg.copy(homeItems = safeHome, dockItems = safeDock)
     }
 
     fun resetToDefaults() {

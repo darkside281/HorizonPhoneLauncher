@@ -121,7 +121,12 @@ object GitHubUpdater {
             var connection: HttpURLConnection? = null
             var hops = 0
             while (hops < 5) {
-                val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                val parsedUrl = URL(currentUrl)
+                val host = parsedUrl.host.lowercase()
+                if (!parsedUrl.protocol.equals("https", ignoreCase = true) || !isAllowedGitHubHost(host)) {
+                    throw SecurityException("Blocked untrusted download host: $host")
+                }
+                val conn = (parsedUrl.openConnection() as HttpURLConnection).apply {
                     instanceFollowRedirects = false
                     connectTimeout = 15_000
                     readTimeout = 30_000
@@ -132,7 +137,7 @@ object GitHubUpdater {
                     val location = conn.getHeaderField("Location")
                     conn.disconnect()
                     if (location.isNullOrBlank()) throw IllegalStateException("Redirect missing Location")
-                    currentUrl = URL(URL(currentUrl), location).toString()
+                    currentUrl = URL(parsedUrl, location).toString()
                     hops++
                 } else {
                     if (code !in 200..299) {
@@ -168,6 +173,15 @@ object GitHubUpdater {
                 }
             }
             activeConn.disconnect()
+
+            if (release.apkSizeBytes > 0L && outFile.length() != release.apkSizeBytes) {
+                outFile.delete()
+                throw IllegalStateException("Downloaded APK was incomplete (${outFile.length()} / ${release.apkSizeBytes} bytes)")
+            }
+            if (!verifyApkSignatureMatchesCurrentApp(context, outFile)) {
+                outFile.delete()
+                throw SecurityException("Downloaded APK signing certificate does not match the installed app")
+            }
             onProgress(100)
             outFile
         }
@@ -234,12 +248,38 @@ object GitHubUpdater {
         return a.compareTo(b, ignoreCase = true)
     }
 
+    private fun isAllowedGitHubHost(host: String): Boolean {
+        return host == "github.com" ||
+            host.endsWith(".github.com") ||
+            host == "githubusercontent.com" ||
+            host.endsWith(".githubusercontent.com")
+    }
+
+    private fun verifyApkSignatureMatchesCurrentApp(context: Context, apkFile: File): Boolean {
+        return runCatching {
+            val pm = context.packageManager
+            val installedInfo = pm.getPackageInfo(
+                context.packageName,
+                android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES,
+            )
+            val archiveInfo = pm.getPackageArchiveInfo(
+                apkFile.absolutePath,
+                android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES,
+            ) ?: return false
+            if (archiveInfo.packageName != context.packageName) return false
+
+            val installedSigs = installedInfo.signingInfo?.apkContentsSigners
+                ?.map { it.toCharsString() }?.toSet().orEmpty()
+            val archiveSigs = archiveInfo.signingInfo?.apkContentsSigners
+                ?.map { it.toCharsString() }?.toSet().orEmpty()
+            installedSigs.isNotEmpty() && installedSigs == archiveSigs
+        }.getOrDefault(false)
+    }
+
     private fun parseIsoUtcMillis(iso: String): Long {
         if (iso.isBlank()) return 0L
         return runCatching {
-            SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
-                timeZone = TimeZone.getTimeZone("UTC")
-            }.parse(iso)?.time ?: 0L
+            java.time.Instant.parse(iso.trim()).toEpochMilli()
         }.getOrDefault(0L)
     }
 }

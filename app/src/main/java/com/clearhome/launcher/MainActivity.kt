@@ -310,14 +310,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        runCatching { appWidgetHost.startListening() }
         viewModel.appRepository.refresh()
         viewModel.checkForUpdates(manual = false)
     }
 
-    override fun onStop() {
-        super.onStop()
+    override fun onDestroy() {
         runCatching { appWidgetHost.stopListening() }
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {
