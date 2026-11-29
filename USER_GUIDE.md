@@ -1,0 +1,193 @@
+<p align="center">
+  <img src="assets/logo.svg" alt="Horizon Phone Launcher Logo" width="84" height="84" />
+</p>
+
+<h1 align="center">Horizon Phone Launcher — User Guide</h1>
+
+<p align="center">
+  Everything you need to set up, customize, and get the most out of <strong>Horizon Phone Launcher</strong>.
+</p>
+
+---
+
+## Table of Contents
+
+1. [Getting Started](#1-getting-started)
+2. [Home Screen Modes](#2-home-screen-modes)
+3. [Apps, Folders & Widgets](#3-apps-folders--widgets)
+4. [The Dock](#4-the-dock)
+5. [App Drawer](#5-app-drawer)
+6. [Appearance, Live Previews & Wallpapers](#6-appearance-live-previews--wallpapers)
+7. [Android Work Profile & Focus Mode](#7-android-work-profile--focus-mode)
+8. [Gestures & Notification Badges](#8-gestures--notification-badges)
+9. [Backup, Restore & Importing Layouts](#9-backup-restore--importing-layouts)
+10. [In-App GitHub Auto-Updater](#10-in-app-github-auto-updater)
+11. [Troubleshooting & Tips](#11-troubleshooting--tips)
+
+---
+
+## 1. Getting Started
+
+### Installing Horizon Phone Launcher
+1. Download the latest APK from the [**Releases**](../../releases) page.
+2. Open the APK on your phone (**Android 9 / API 28 or higher**) and tap **Install**.
+
+### Setting Horizon as Your Default Home App
+Some Android features — such as **pausing/resuming Work Profile apps** and **native App Shortcuts** — require Horizon to be your active default Home app:
+1. Open **Horizon Settings** (long-press empty space on Home → **Horizon Settings**, or tap the **Horizon Settings** icon in the App Drawer).
+2. Tap the **Default** button in the top-right corner.
+3. Choose **Horizon Phone Launcher**.
+
+> **Quick tip:** Pressing your phone's **Home** button from any page, folder, App Drawer, or Settings screen closes overlays and smoothly scrolls right back to **Page 1**.
+
+---
+
+## 2. Home Screen Modes
+
+Switch between two completely different home screen experiences anytime under **Horizon Settings → Workspace & Dock → Home Layout Mode** (or in the **Appearance** tab):
+
+### Classic Grid
+- Multi-page workspace (`1–6` pages) with configurable **Columns** (`3–7`) and **Rows** (`4–8`).
+- Supports apps, folders, resizable widgets, customizable dock, search bar placement (`Top`, `Above Dock`, `Below Dock`, or `None`), wallpaper scrolling, and infinite page looping.
+
+### Minimal List
+- Clean, one-handed home screen featuring a live **Clock & Date** header and a vertical **Favorites** list (automatically built from your Dock and Page 1 apps).
+- Glide your thumb along the right-edge **`★` + `A–Z` alphabet scrubber** to jump straight to any installed app inline without opening a separate drawer.
+- Quick **Search** and **Settings** pills sit neatly at the bottom.
+
+---
+
+## 3. Apps, Folders & Widgets
+
+### Moving Apps & Cross-Page Dragging
+- **Hold and immediately drag** any app, folder, or widget to move it to another cell.
+- **Drag across pages:** Hold an app, folder, or widget near the **left or right edge** of the screen — a subtle edge bar lights up and flips pages smoothly with haptic feedback so you can drop it onto any page.
+- **Remove from Home:** Drag any item up to the **Drag here to Remove** bar at the top of the screen and release.
+- **Hold still (~0.5s)** without moving to open that item's **Options** menu (App Shortcuts, Rename, Swipe-Up Action, Remove, App Info).
+
+### Folders
+- **Create a folder:** Drag one app icon directly on top of another app icon on Home, or long-press empty Home space → **Create Folder**.
+- **Add apps:** Drag an app onto an existing folder, or long-press an app in the App Drawer → **Add to Folder**.
+- **Drag out of a folder:** Open a folder, hold an app inside it, and drag straight out onto any open Home grid cell (or up to the Remove bar) in one continuous motion.
+- **Rename:** Open a folder and tap its title, or long-press the folder → **Rename**.
+
+### Widgets
+- **Add a widget:** Long-press empty space on Home → **Add Widget**, search or browse by app, and tap any size button (`2×1`, `2×2`, `4×1`, `4×2`, or tap the card for its default size).
+- **Resize a widget:** Long-press the widget → **Resize** (or hold still until the resize handles appear), then drag any of the **4 edge handles** (top, bottom, left, right). Tap outside the widget when finished.
+- **Widget Rounded Corners:** Customize corner roundness (`0dp` Sharp up to `34dp` Extra Round) under **Horizon Settings → Appearance → Widget Corners**.
+
+### Lock Home Layout
+- Enable **Lock Home Layout** under **Horizon Settings → Workspace & Dock** to prevent accidental drags, resizes, or removals.
+- While locked, long-pressing any app on Home immediately opens its **App Shortcuts** menu (e.g., *Add Event*, *New Message*, *New Tab*).
+
+---
+
+## 4. The Dock
+
+- **Pin apps:** Drag apps from Home straight onto the Dock, or long-press an app in the App Drawer → **Pin to Dock**.
+- **Reorder or remove:** Hold and drag any Dock icon left/right to swap slots, drag up onto the Home grid to move it to Home, or drag up to the **Remove** bar.
+- **Customize:** Under **Workspace & Dock** and **Appearance**, toggle Dock visibility, set **Dock Columns** (`3–7`), toggle **Dock Labels**, enable **Transparent Dock**, or apply a custom **Dock Background Tint**.
+
+---
+
+## 5. App Drawer
+
+Swipe up from the Home Screen (or tap the All Apps icon) to open the App Drawer. Pull down from the top to dismiss it smoothly.
+
+### View Modes & Interactive 6×6 Grid Picker
+Under **Horizon Settings → App Drawer**:
+- **Drawer View Style:**
+  - **Icon Grid** — Classic app grid with optional **Quick Launch** row at the top.
+  - **Auto-Categories** — Automatic category filter chips (*Communication*, *Media*, *Games*, *Productivity*, *Maps*, *News*, *Utilities*).
+  - **Minimal Text List** — Distraction-free text-only list.
+- **Drawer Grid Size (6×6 Drawable Grid):** Tap or drag across the interactive 6×6 grid to draw your exact `columns × rows` layout (`2×2` up to `6×6`). This controls both **Vertical** row density and **Horizontal** items per page.
+- **Scroll Direction:** Choose **Vertical** (with a smooth draggable right-side scrollbar & floating letter preview) or **Horizontal** (paged).
+- **Auto-Scaling App Labels:** Long single-word app names automatically scale down to fit cleanly on one line without mid-word breaks.
+- **Hidden Apps:** Long-press any app in the App Drawer → **Hide from App Drawer**. Unhide anytime under **App Drawer → Manage Hidden Apps**.
+- **Built-in Horizon Settings App:** A **Horizon Settings** icon is always available under **H** in the App Drawer (and can be pinned to Home or Dock) so you can reach customization even if you hide the search bar.
+
+---
+
+## 6. Appearance, Live Previews & Wallpapers
+
+### Pinned Live Previews
+The **Appearance** tab, **Workspace & Dock**, and **App Drawer** settings all feature a **pinned live preview** at the top of the screen that stays in view while you scroll and updates in real time as you adjust sliders or pickers. In **Appearance**, tap **Home | Drawer** inside the preview (or it auto-switches for you!).
+
+### Horizon Wallpaper Picker
+Open from Home long-press → **Wallpaper & Style**, or **Horizon Settings → Appearance → Horizon Wallpaper Picker**:
+- **My Photos** — Pick any image from your phone's gallery with a live preview.
+- **Horizon Collection** — Choose from 9 curated HD backdrops (*Horizon Aurora*, *OLED Abyss*, *Midnight Dusk*, *Sunset Ember*, *Emerald Night*, *Ocean Depth*, *Frosted Dawn*, *Pure OLED Black*, *Matte Charcoal*).
+- **Target Selector** — Apply to **Home**, **Lock**, or **Home & Lock**, or jump to Android's **System Picker** for live wallpapers.
+
+### Visual Controls
+- **App Theme:** `System`, `Light`, `Dark`, or pure `OLED Black` (`#000000`).
+- **Adaptive Icon Shape:** `Rounded Square`, `Squircle`, `Circle`, `Teardrop`, or `Sharp Square`.
+- **Icon Scaling:** Percentage sliders (`70%–125%`) separately for **Home & Dock** and **App Drawer**.
+- **Surfaces & Dimming:** Wallpaper dimming (`0%–65%`), Status Bar & Navigation icon tinting (`Auto`, `Light`, `Dark`), plus custom background tints & opacity for the **App Drawer**, **Dock**, and **Folders**.
+
+---
+
+## 7. Android Work Profile & Focus Mode
+
+### Work & Personal Profiles
+- If your phone has an Android Work Profile configured, Horizon automatically adds **Personal** and **Work** tabs inside the App Drawer.
+- Toggle **Work apps** on/off right inside the **Work** tab or under **Horizon Settings → Work & Personal** using Android's built-in quiet mode. *(Requires Horizon to be set as your Default Home app.)*
+- Optional **Show Work Toggle on Home Screen** switch (off by default to keep your Home Screen unobstructed).
+
+### Focus Mode & Digital Wellbeing
+Under **Horizon Settings → Focus & Wellbeing**:
+- **Enable Focus Mode** to pause distracting apps you select, silence notification badges, and optionally switch the App Drawer to a calm **Minimal Text List**.
+- Tap **Open Android Digital Wellbeing** to jump straight to system screen-time timers and bedtime schedules.
+- You can also toggle Focus Mode from the Home Screen long-press menu or bind it to any gesture.
+
+---
+
+## 8. Gestures & Notification Badges
+
+### Gestures & Actions
+Under **Horizon Settings → Gestures & Actions**, configure:
+- **Swipe Up**, **Swipe Down**, and **Double Tap** on the Home Screen.
+- Available actions: *Open App Drawer*, *Search Apps*, *Expand Notifications*, *Lock Screen*, *Pause / Resume Work Profile*, *Toggle Focus Mode*, *Horizon Settings*, or **Launch Any Installed App**.
+- **Per-Icon Swipe Up:** Long-press any Home or Dock icon/folder → **Swipe-Up Action** to bind a secondary shortcut directly to that icon.
+- **Face-Down Auto-Lock (optional):** Uses your phone's local accelerometer to lock the screen when placed face-down on a desk.
+
+> **Note on Lock Screen & Notifications:** Locking the screen via Double Tap or Face-Down requires enabling Horizon's local-only Accessibility Service (`canRetrieveWindowContent="false"` — it cannot read screen text or passwords).
+
+### Notification Badges
+Under **Horizon Settings → Notification Badges**:
+- Choose **Off**, **Dots**, or **Numeric Counts**.
+- Grant **Notification Access** so Horizon can read active notification counts locally on your device.
+
+---
+
+## 9. Backup, Restore & Importing Layouts
+
+Under **Horizon Settings → Backup & Reset**:
+- **Local JSON Backup:** Tap **Export** to save your complete layout, folders, dock, hidden apps, gestures, and theme settings as a local `.json` file. Tap **Restore** anytime to reload it.
+- **Import from Another Launcher:**
+  - **Import Launcher Backup File** — Pick a backup file exported by another Android launcher (`.zip` / backup archives containing a Launcher3 SQLite database, standalone `.db`, `.xml`, or `.json`) to bring over your apps, folders, and dock.
+  - **Scan Installed Launchers** — Checks installed home apps for readable layout providers (modern stock launchers restrict direct database access via Android's sandbox, so exporting a backup file is recommended).
+- **Reset Layout to Defaults:** Restores Horizon to a clean starter layout.
+
+---
+
+## 10. In-App GitHub Auto-Updater
+
+Under **Horizon Settings → About & Updates**:
+- Choose your update check schedule:
+  - **Manual** — Only checks when you tap **Check for Updates Now**.
+  - **Auto** — Checks GitHub Releases automatically once every 24 hours.
+  - **7 Days** *(default)* — Checks GitHub Releases automatically once a week.
+- When an update is found, tap **Download & Install Update** to download the official APK with a live progress bar and launch Android's package installer directly.
+
+---
+
+## 11. Troubleshooting & Tips
+
+| Question | Answer |
+| :--- | :--- |
+| **Work Profile toggle asks for Default Home app** | Android only permits the active Default Home app to toggle Work Profile quiet mode. Tap **Horizon Settings → Default** and select **Horizon Phone Launcher**. |
+| **Double-Tap Lock Screen doesn't lock** | Enable **Horizon Gestures** under **Horizon Settings → Gestures & Actions → Enable Accessibility Service**. |
+| **Badges aren't showing** | Enable **Notification Access** under **Horizon Settings → Notification Badges** and select **Dots** or **Counts**. |
+| **Can't install an in-app update** | When prompted, allow **Install unknown apps** for Horizon Phone Launcher, then tap **Install Update** again. |
+| **How do I find a setting quickly?** | Use the **Search settings...** bar at the top of **Horizon Settings** to filter any category instantly. |
