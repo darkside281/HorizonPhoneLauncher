@@ -152,7 +152,7 @@ Under **Horizon Settings → Gestures & Actions**, configure:
 - **Per-Icon Swipe Up:** Long-press any Home or Dock icon/folder → **Swipe-Up Action** to bind a secondary shortcut directly to that icon.
 - **Face-Down Auto-Lock (optional):** Uses your phone's local accelerometer to lock the screen when placed face-down on a desk.
 
-> **Note on Lock Screen & Notifications:** Locking the screen via Double Tap or Face-Down requires enabling Horizon's local-only Accessibility Service (`canRetrieveWindowContent="false"` — it cannot read screen text or passwords).
+> **Note on Lock Screen, Notification Badges & Sideloaded APKs:** Locking the screen via Double Tap or Face-Down requires enabling Horizon's local-only Accessibility Service (`canRetrieveWindowContent="false"` — it cannot read screen text or passwords). Because Horizon is installed directly from GitHub rather than the Play Store, Android 13+ may initially show **"App was denied access" / Restricted setting** when enabling Accessibility or Notification Access. To unlock it once: open Android **Settings → Apps → Horizon Phone Launcher** → tap the **⋮** menu in the top-right (or scroll to the bottom on Android 15+) → **Allow restricted settings**, then return and enable the toggle.
 
 ### Notification Badges
 Under **Horizon Settings → Notification Badges**:
@@ -188,6 +188,7 @@ Under **Horizon Settings → About & Updates**:
 | Question | Answer |
 | :--- | :--- |
 | **Work Profile toggle asks for Default Home app** | Android only permits the active Default Home app to toggle Work Profile quiet mode. Tap **Horizon Settings → Default** and select **Horizon Phone Launcher**. |
+| **"App was denied access" / Restricted setting (Accessibility or Notification Access)** | Android 13+ restricts sensitive permissions for sideloaded APKs until unlocked once. Open Android **Settings → Apps → Horizon Phone Launcher**, tap **⋮** in the top-right *(or scroll to the bottom on Android 15+)* → **Allow restricted settings**, confirm with PIN/fingerprint, then re-enable the toggle. |
 | **Double-Tap Lock Screen doesn't lock** | Enable **Horizon Gestures** under **Horizon Settings → Gestures & Actions → Enable Accessibility Service**. |
 | **Badges aren't showing** | Enable **Notification Access** under **Horizon Settings → Notification Badges** and select **Dots** or **Counts**. |
 | **Widgets show "Tap to Restore Widget" after restoring a backup** | Android invalidates old widget IDs after a fresh install or device transfer. Tap each **Tap to Restore Widget** card to re-bind the widget right back into its exact page, position, and size (or long-press to remove it). |
