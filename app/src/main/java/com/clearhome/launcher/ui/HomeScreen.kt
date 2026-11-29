@@ -192,6 +192,23 @@ fun HomeScreen(
             viewModel.setCurrentPage(currentLogicalPage)
         }
 
+        // Pressing the Home button smoothly returns to Page 1 (shortest path when infinite scrolling is on)
+        LaunchedEffect(pagerState, useInfinite, pageCount) {
+            viewModel.returnToFirstPageEvents.collect {
+                val curLogical = Math.floorMod(pagerState.currentPage, pageCount)
+                if (curLogical != 0) {
+                    val targetVirtual = if (useInfinite) {
+                        val forward = (pageCount - curLogical) % pageCount
+                        val backward = curLogical
+                        if (forward < backward) pagerState.currentPage + forward else pagerState.currentPage - backward
+                    } else {
+                        0
+                    }
+                    pagerState.animateScrollToPage(targetVirtual)
+                }
+            }
+        }
+
         // Auto-flip pages smoothly when dragging an app, folder, or widget near the left/right screen edge
         LaunchedEffect(draggingItem?.id, dragEdgeDirection) {
             if (draggingItem == null || dragEdgeDirection == 0) return@LaunchedEffect

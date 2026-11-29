@@ -82,6 +82,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _snackbarMessages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val snackbarMessages: SharedFlow<String> = _snackbarMessages.asSharedFlow()
 
+    private val _returnToFirstPageEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val returnToFirstPageEvents: SharedFlow<Unit> = _returnToFirstPageEvents.asSharedFlow()
+
     init {
         appRepository.start()
         viewModelScope.launch {
@@ -229,6 +232,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun showMessage(message: String) {
         _snackbarMessages.tryEmit(message)
+    }
+
+    fun returnToFirstPage() {
+        _currentPage.value = 0
+        _returnToFirstPageEvents.tryEmit(Unit)
     }
 
     fun checkForUpdates(manual: Boolean = false) {

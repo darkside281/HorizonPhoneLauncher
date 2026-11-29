@@ -321,11 +321,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        // Pressing Home button returns cleanly to the Home Screen
+        // Pressing Home button returns cleanly to Page 1 of the Home Screen
         if (Intent.ACTION_MAIN == intent.action) {
             viewModel.closeDrawer()
             viewModel.closeSettings()
             viewModel.openFolder(null)
+            viewModel.returnToFirstPage()
         }
     }
 
