@@ -889,10 +889,14 @@ fun HomeScreen(
 
                         // Floating toolbar while resizing a widget (Frame Design, Done, Remove)
                         if (activeResizeWidget != null) {
+                            val placeAtBottom = activeResizeWidget.row == 0
                             Surface(
                                 modifier = Modifier
-                                    .align(Alignment.TopCenter)
-                                    .padding(top = 6.dp)
+                                    .align(if (placeAtBottom) Alignment.BottomCenter else Alignment.TopCenter)
+                                    .padding(
+                                        top = if (placeAtBottom) 0.dp else 18.dp,
+                                        bottom = if (placeAtBottom) 10.dp else 0.dp,
+                                    )
                                     .zIndex(25f),
                                 shape = RoundedCornerShape(24.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
