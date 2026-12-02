@@ -191,8 +191,11 @@ fun SettingsScreen(
     var activeSubPage by remember { mutableStateOf<SettingsPage?>(null) }
     var searchQuery by remember { mutableStateOf("") }
 
+    val installedIconPacks by viewModel.installedIconPacks.collectAsState()
+
     var gestureDialogSlot by remember { mutableStateOf<String?>(null) }
     var homeChoiceDialog by remember { mutableStateOf<String?>(null) }
+    var showIconPackDialog by remember { mutableStateOf(false) }
     var showHiddenAppsDialog by remember { mutableStateOf(false) }
     var showFocusAppsDialog by remember { mutableStateOf(false) }
     var showResetConfirm by remember { mutableStateOf(false) }
@@ -895,7 +898,27 @@ fun SettingsScreen(
                             }
 
                             item {
-                                SettingsGroupCard(title = "Icon Shape, Scaling & Labels") {
+                                SettingsGroupCard(title = "Icon Pack, Shape & Labels") {
+                                    val activePackLabel = config.iconPackPackage?.let { pkg ->
+                                        installedIconPacks.firstOrNull { it.packageName == pkg }?.label ?: pkg
+                                    } ?: "System Default"
+                                    SettingsActionRow(
+                                        title = "Icon Pack",
+                                        value = activePackLabel,
+                                        onClick = {
+                                            viewModel.refreshIconPacks()
+                                            showIconPackDialog = true
+                                        },
+                                    )
+                                    if (config.iconPackPackage != null) {
+                                        SettingsSwitchRow(
+                                            title = "Theme Unthemed Apps",
+                                            subtitle = "Apply the icon pack's fallback mask to apps not included in the pack",
+                                            checked = config.iconPackMaskUnthemed,
+                                            onCheckedChange = { viewModel.setIconPackMaskUnthemed(it) },
+                                        )
+                                    }
+                                    HorizontalDivider()
                                     SettingsActionRow(
                                         title = "Adaptive Icon Shape",
                                         value = config.iconShape.displayName,
@@ -1098,6 +1121,15 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (showIconPackDialog) {
+        GlobalIconPackDialog(
+            installedPacks = installedIconPacks,
+            selectedPackPackage = config.iconPackPackage,
+            onSelectPack = { pkg -> viewModel.setGlobalIconPack(pkg) },
+            onDismiss = { showIconPackDialog = false },
+        )
     }
 
     // Home screen option picker dialog

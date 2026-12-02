@@ -147,6 +147,8 @@ fun HomeScreen(
     var showCreateFolderDialog by remember { mutableStateOf(false) }
     var selectedHomeItemForMenu by remember { mutableStateOf<HomeItem?>(null) }
     var selectedDockItemForMenu by remember { mutableStateOf<DockItem?>(null) }
+    var editIconApp by remember { mutableStateOf<AppEntry?>(null) }
+    val installedIconPacks by viewModel.installedIconPacks.collectAsState()
     var swipeConfigTarget by remember { mutableStateOf<Pair<Boolean, String>?>(null) } // (isDock, itemId)
     var resizingWidgetId by remember { mutableStateOf<String?>(null) }
     var draggingItem by remember { mutableStateOf<HomeItem?>(null) }
@@ -1695,6 +1697,11 @@ fun HomeScreen(
                 viewModel.appRepository.openAppInfo(app)
                 selectedHomeItemForMenu = null
             },
+            onEditIcon = { app ->
+                selectedHomeItemForMenu = null
+                viewModel.refreshIconPacks()
+                editIconApp = app
+            },
             onRemove = {
                 val widgetId = viewModel.removeHomeItem(item.id)
                 if (widgetId != null) onDeleteWidgetId(widgetId)
@@ -1748,6 +1755,16 @@ fun HomeScreen(
                         ) { Text("Set Icon Swipe-Up Action") }
                     }
                     if (dockApp != null) {
+                        if (!config.lockHomeLayout && dockApp.key != com.clearhome.launcher.data.AppRepository.HORIZON_SETTINGS_KEY) {
+                            OutlinedButton(
+                                onClick = {
+                                    selectedDockItemForMenu = null
+                                    viewModel.refreshIconPacks()
+                                    editIconApp = dockApp
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("Edit Icon") }
+                        }
                         OutlinedButton(
                             onClick = {
                                 viewModel.appRepository.openAppInfo(dockApp)
@@ -1774,6 +1791,18 @@ fun HomeScreen(
             confirmButton = {
                 TextButton(onClick = { selectedDockItemForMenu = null }) { Text("Close") }
             },
+        )
+    }
+
+    editIconApp?.let { targetApp ->
+        EditAppIconDialog(
+            app = targetApp,
+            currentOverride = config.customAppIcons[targetApp.key],
+            globalPackPackage = config.iconPackPackage,
+            installedPacks = installedIconPacks,
+            iconPackManager = viewModel.appRepository.iconPackManager,
+            onSelectOverride = { override -> viewModel.setCustomAppIcon(targetApp.key, override) },
+            onDismiss = { editIconApp = null },
         )
     }
 
@@ -2420,6 +2449,7 @@ private fun HomeItemMenuDialog(
     onInteractiveResize: () -> Unit,
     onCycleWidgetStyle: (WidgetFrameStyle) -> Unit,
     onAppInfo: (AppEntry) -> Unit,
+    onEditIcon: (AppEntry) -> Unit,
     onRemove: () -> Unit,
 ) {
     val shortcutApp = (item as? HomeItem.AppShortcut)?.let { appsByKey[it.appKey] }
@@ -2506,6 +2536,12 @@ private fun HomeItemMenuDialog(
 
                 if (item is HomeItem.AppShortcut) {
                     appsByKey[item.appKey]?.let { app ->
+                        if (!isLayoutLocked && app.key != com.clearhome.launcher.data.AppRepository.HORIZON_SETTINGS_KEY) {
+                            OutlinedButton(
+                                onClick = { onEditIcon(app) },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("Edit Icon") }
+                        }
                         OutlinedButton(
                             onClick = { onAppInfo(app) },
                             modifier = Modifier.fillMaxWidth(),

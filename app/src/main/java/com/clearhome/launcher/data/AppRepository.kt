@@ -19,6 +19,7 @@ import android.os.UserManager
 import android.provider.Settings
 import com.clearhome.launcher.model.AppCategory
 import com.clearhome.launcher.model.AppEntry
+import com.clearhome.launcher.model.IconOverride
 import com.clearhome.launcher.model.WorkProfileState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -51,19 +52,67 @@ class AppRepository(
     private val _newlyInstalledApps = MutableSharedFlow<AppEntry>(extraBufferCapacity = 16)
     val newlyInstalledApps: SharedFlow<AppEntry> = _newlyInstalledApps.asSharedFlow()
 
+    val iconPackManager = IconPackManager(context)
+
+    private val _installedIconPacks = MutableStateFlow<List<InstalledIconPack>>(emptyList())
+    val installedIconPacks: StateFlow<List<InstalledIconPack>> = _installedIconPacks.asStateFlow()
+
+    @Volatile private var globalIconPack: String? = null
+    @Volatile private var maskUnthemed: Boolean = true
+    @Volatile private var customIcons: Map<String, IconOverride> = emptyMap()
+
+    fun setIconPackSettings(
+        packPackage: String?,
+        maskUnthemedIcons: Boolean,
+        overrides: Map<String, IconOverride>,
+    ) {
+        val changed = globalIconPack != packPackage ||
+            maskUnthemed != maskUnthemedIcons ||
+            customIcons != overrides
+        globalIconPack = packPackage
+        maskUnthemed = maskUnthemedIcons
+        customIcons = overrides
+        if (changed) {
+            iconCache.evictAll()
+            refresh()
+        }
+    }
+
+    fun refreshIconPacks() {
+        scope.launch(Dispatchers.IO) {
+            _installedIconPacks.value = iconPackManager.discoverIconPacks()
+        }
+    }
+
     private var registered = false
 
     private val launcherAppsCallback = object : LauncherApps.Callback() {
-        override fun onPackageRemoved(packageName: String?, user: UserHandle?) = refresh()
+        override fun onPackageRemoved(packageName: String?, user: UserHandle?) {
+            iconPackManager.clearLoadedCache()
+            refreshIconPacks()
+            refresh()
+        }
         override fun onPackageAdded(packageName: String?, user: UserHandle?) {
+            iconPackManager.clearLoadedCache()
+            refreshIconPacks()
             refresh()
             if (packageName != null && user != null && packageName != context.packageName) {
                 emitNewlyInstalled(packageName, user)
             }
         }
-        override fun onPackageChanged(packageName: String?, user: UserHandle?) = refresh()
-        override fun onPackagesAvailable(packageNames: Array<out String>?, user: UserHandle?, replacing: Boolean) = refresh()
-        override fun onPackagesUnavailable(packageNames: Array<out String>?, user: UserHandle?, replacing: Boolean) = refresh()
+        override fun onPackageChanged(packageName: String?, user: UserHandle?) {
+            iconPackManager.clearLoadedCache()
+            refreshIconPacks()
+            refresh()
+        }
+        override fun onPackagesAvailable(packageNames: Array<out String>?, user: UserHandle?, replacing: Boolean) {
+            refreshIconPacks()
+            refresh()
+        }
+        override fun onPackagesUnavailable(packageNames: Array<out String>?, user: UserHandle?, replacing: Boolean) {
+            refreshIconPacks()
+            refresh()
+        }
     }
 
     private fun emitNewlyInstalled(packageName: String, user: UserHandle) {
@@ -115,6 +164,7 @@ class AppRepository(
                 context.registerReceiver(profileReceiver, filter)
             }
         }
+        refreshIconPacks()
         refresh()
     }
 
@@ -176,7 +226,23 @@ class AppRepository(
                     // Hide ClearHome itself from the drawer so users don't accidentally nest it.
                     if (component.packageName == context.packageName) continue
                     val key = "${component.packageName}|${component.className}|$serial"
-                    val badgedIcon = runCatching { info.getBadgedIcon(density) }.getOrNull()?.toCachedBitmap(key)
+                    val cachedIcon = iconCache.get(key)
+                    val badgedIcon = cachedIcon ?: run {
+                        val rawDrawable = runCatching { info.getBadgedIcon(density) }.getOrNull()
+                        val themed = iconPackManager.resolveAppIcon(
+                            component = component,
+                            fallbackDrawable = rawDrawable,
+                            globalPackPackage = globalIconPack,
+                            maskUnthemed = maskUnthemed,
+                            customOverride = customIcons[key],
+                        )
+                        if (themed != null) {
+                            iconCache.put(key, themed)
+                            themed
+                        } else {
+                            rawDrawable?.toCachedBitmap(key)
+                        }
+                    }
                     val label = info.label?.toString().orEmpty().ifBlank { component.packageName }
                     val category = classifyApp(info.applicationInfo, component.packageName, label)
                     loaded.add(

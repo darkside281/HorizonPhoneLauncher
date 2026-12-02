@@ -7,10 +7,12 @@ import com.clearhome.launcher.data.AppRepository
 import com.clearhome.launcher.data.ConfigStore
 import com.clearhome.launcher.data.GitHubReleaseInfo
 import com.clearhome.launcher.data.GitHubUpdater
+import com.clearhome.launcher.data.InstalledIconPack
 import com.clearhome.launcher.model.AppEntry
 import com.clearhome.launcher.model.DockItem
 import com.clearhome.launcher.model.GestureAction
 import com.clearhome.launcher.model.HomeItem
+import com.clearhome.launcher.model.IconOverride
 import com.clearhome.launcher.model.LauncherConfig
 import com.clearhome.launcher.model.UpdateCheckMode
 import com.clearhome.launcher.model.WorkProfileState
@@ -85,6 +87,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _snackbarMessages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val snackbarMessages: SharedFlow<String> = _snackbarMessages.asSharedFlow()
 
+    val installedIconPacks: StateFlow<List<InstalledIconPack>> = appRepository.installedIconPacks
+
     private val _homeReturnNonce = MutableStateFlow(0L)
     val homeReturnNonce: StateFlow<Long> = _homeReturnNonce.asStateFlow()
 
@@ -99,7 +103,22 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 configStore.save(cfgToSave)
             }
         }
+        val initialCfg = _config.value
+        appRepository.setIconPackSettings(
+            packPackage = initialCfg.iconPackPackage,
+            maskUnthemedIcons = initialCfg.iconPackMaskUnthemed,
+            overrides = initialCfg.customAppIcons,
+        )
         appRepository.start()
+        viewModelScope.launch {
+            _config.collect { cfg ->
+                appRepository.setIconPackSettings(
+                    packPackage = cfg.iconPackPackage,
+                    maskUnthemedIcons = cfg.iconPackMaskUnthemed,
+                    overrides = cfg.customAppIcons,
+                )
+            }
+        }
         viewModelScope.launch {
             allApps.collect { apps ->
                 if (apps.isNotEmpty() && !_config.value.isInitialized) {
@@ -263,6 +282,35 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun showMessage(message: String) {
         _snackbarMessages.tryEmit(message)
+    }
+
+    fun refreshIconPacks() {
+        appRepository.refreshIconPacks()
+    }
+
+    fun setGlobalIconPack(packPackage: String?) {
+        updateConfig { it.copy(iconPackPackage = packPackage) }
+        val packName = if (packPackage == null) "System Default"
+        else installedIconPacks.value.firstOrNull { it.packageName == packPackage }?.label ?: "Icon Pack"
+        showMessage("Icon Pack: $packName")
+    }
+
+    fun setIconPackMaskUnthemed(enabled: Boolean) {
+        updateConfig { it.copy(iconPackMaskUnthemed = enabled) }
+    }
+
+    fun setCustomAppIcon(appKey: String, override: IconOverride?) {
+        updateConfig { cfg ->
+            val updated = cfg.customAppIcons.toMutableMap()
+            if (override == null) {
+                updated.remove(appKey)
+            } else {
+                updated[appKey] = override
+            }
+            cfg.copy(customAppIcons = updated)
+        }
+        val label = appsByKey.value[appKey]?.label ?: "App"
+        showMessage(if (override == null) "Reset $label icon to default" else "Updated $label icon")
     }
 
     fun returnToFirstPage() {

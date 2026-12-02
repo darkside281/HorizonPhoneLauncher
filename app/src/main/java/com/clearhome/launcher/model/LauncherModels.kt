@@ -312,6 +312,12 @@ sealed interface DockItem {
 }
 
 @Serializable
+data class IconOverride(
+    val packPackage: String,
+    val drawableName: String,
+)
+
+@Serializable
 data class LauncherConfig(
     val schemaVersion: Int = 1,
     val homeLayoutMode: HomeLayoutMode = HomeLayoutMode.CLASSIC_GRID,
@@ -353,6 +359,9 @@ data class LauncherConfig(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val iconSize: IconSizeOption = IconSizeOption.MEDIUM,
     val homeIconScalePercent: Int = 100,
+    val iconPackPackage: String? = null,
+    val iconPackMaskUnthemed: Boolean = true,
+    val customAppIcons: Map<String, IconOverride> = emptyMap(),
     val focusModeEnabled: Boolean = false,
     val focusModeHideBadges: Boolean = true,
     val focusModeMinimalDrawer: Boolean = true,

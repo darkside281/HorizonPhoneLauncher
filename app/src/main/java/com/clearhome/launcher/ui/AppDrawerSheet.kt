@@ -47,6 +47,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.clearhome.launcher.model.DrawerScrollDirection
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
@@ -125,6 +126,8 @@ fun AppDrawerSheet(
     var selectedCategory by remember { mutableStateOf<AppCategory?>(null) } // null = All
     var contextMenuApp by remember { mutableStateOf<AppEntry?>(null) }
     var folderPickerApp by remember { mutableStateOf<AppEntry?>(null) }
+    var editIconApp by remember { mutableStateOf<AppEntry?>(null) }
+    val installedIconPacks by viewModel.installedIconPacks.collectAsState()
 
     val drawerIconDp = (54f * config.drawerIconScalePercent.coerceIn(70, 125) / 100f).dp
     val effectiveViewMode = if (config.focusModeEnabled && config.focusModeMinimalDrawer) {
@@ -1079,6 +1082,18 @@ fun AppDrawerSheet(
                     if (app.key != com.clearhome.launcher.data.AppRepository.HORIZON_SETTINGS_KEY) {
                         OutlinedButton(
                             onClick = {
+                                contextMenuApp = null
+                                viewModel.refreshIconPacks()
+                                editIconApp = app
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(Icons.Default.Apps, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Edit Icon")
+                        }
+                        OutlinedButton(
+                            onClick = {
                                 viewModel.appRepository.openAppInfo(app)
                                 contextMenuApp = null
                             },
@@ -1105,6 +1120,18 @@ fun AppDrawerSheet(
             confirmButton = {
                 TextButton(onClick = { contextMenuApp = null }) { Text("Close") }
             },
+        )
+    }
+
+    editIconApp?.let { targetApp ->
+        EditAppIconDialog(
+            app = targetApp,
+            currentOverride = config.customAppIcons[targetApp.key],
+            globalPackPackage = config.iconPackPackage,
+            installedPacks = installedIconPacks,
+            iconPackManager = viewModel.appRepository.iconPackManager,
+            onSelectOverride = { override -> viewModel.setCustomAppIcon(targetApp.key, override) },
+            onDismiss = { editIconApp = null },
         )
     }
 
