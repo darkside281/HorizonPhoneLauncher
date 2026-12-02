@@ -17,12 +17,13 @@
 3. [Apps, Folders & Widgets](#3-apps-folders--widgets)
 4. [The Dock](#4-the-dock)
 5. [App Drawer](#5-app-drawer)
-6. [Appearance, Live Previews & Wallpapers](#6-appearance-live-previews--wallpapers)
-7. [Android Work Profile & Focus Mode](#7-android-work-profile--focus-mode)
-8. [Gestures & Notification Badges](#8-gestures--notification-badges)
-9. [Backup, Restore & Importing Layouts](#9-backup-restore--importing-layouts)
-10. [In-App GitHub Auto-Updater](#10-in-app-github-auto-updater)
-11. [Troubleshooting & Tips](#11-troubleshooting--tips)
+6. [Appearance, Icon Packs & Wallpapers](#6-appearance-icon-packs--wallpapers)
+7. [App Lock & Kids Mode](#7-app-lock--kids-mode)
+8. [Android Work Profile & Focus Mode](#8-android-work-profile--focus-mode)
+9. [Gestures & Notification Badges](#9-gestures--notification-badges)
+10. [Backup, Restore & Importing Layouts](#10-backup-restore--importing-layouts)
+11. [In-App GitHub Auto-Updater](#11-in-app-github-auto-updater)
+12. [Troubleshooting & Tips](#12-troubleshooting--tips)
 
 ---
 
@@ -109,10 +110,16 @@ Under **Horizon Settings → App Drawer**:
 
 ---
 
-## 6. Appearance, Live Previews & Wallpapers
+## 6. Appearance, Icon Packs & Wallpapers
 
 ### Pinned Live Previews
 The **Appearance** tab, **Workspace & Dock**, and **App Drawer** settings all feature a **pinned live preview** at the top of the screen that stays in view while you scroll and updates in real time as you adjust sliders or pickers. In **Appearance**, tap **Home | Drawer** inside the preview (or it auto-switches for you!).
+
+### Icon Pack Support (Global + Per-App)
+Under **Horizon Settings → Appearance → Icon Pack, Shape & Labels**:
+- **Global Icon Pack:** Automatically detects any standard Android icon packs installed on your phone. Tap **Icon Pack** to switch between **System Default** and any installed pack.
+- **Theme Unthemed Apps:** When a global icon pack is active, toggle this on to apply the pack's fallback mask/backdrop to apps not included in the pack.
+- **Per-App Icon Override:** Long-press any app on **Home**, **Dock**, or **App Drawer** → **Edit Icon** to search and pick an individual icon from any installed pack (or reset back to default). You can also clear all per-app overrides in one tap from the **Icon Pack** dialog.
 
 ### Horizon Wallpaper Picker
 Open from Home long-press → **Wallpaper & Style**, or **Horizon Settings → Appearance → Horizon Wallpaper Picker**:
@@ -128,7 +135,30 @@ Open from Home long-press → **Wallpaper & Style**, or **Horizon Settings → A
 
 ---
 
-## 7. Android Work Profile & Focus Mode
+## 7. App Lock & Kids Mode
+
+**App Lock** and **Kids Mode** are two completely separate, independent features in Horizon Settings:
+
+### App Lock
+Under **Horizon Settings → App Lock**:
+- Search and select sensitive apps (banking, messages, gallery) to lock right from Horizon (you can also long-press any app in the App Drawer → **Lock App** / **Unlock App**).
+- Choose your **Unlock Method**:
+  - **All** — Prompts Fingerprint / Face first with a **Use 4-Digit PIN** fallback.
+  - **Biometric** — Strictly requires Fingerprint or Face Unlock (no PIN fallback).
+  - **PIN Only** — Opens only your local 4-digit PIN pad (biometrics disabled; PINs are stored locally as salted SHA-256 hashes, never plaintext).
+- Once at least one app is locked, opening **App Lock** settings or unlocking an app requires verification.
+
+### Kids Mode *(Optional & Off by Default)*
+Under **Horizon Settings → Kids Mode**:
+- Toggle **Enable Kids Mode** on to reveal Kids Mode options and add **Enter Kids Mode** to the Home Screen long-press menu. *(When turned off, all Kids Mode options and the Home menu shortcut stay completely hidden.)*
+- Pick your **Allowed Apps** and choose an independent **Parent Exit Method** (**All**, **Biometric**, or **PIN Only** with its own optional 4-digit Parent PIN).
+- Tap **Enter Kids Mode** to switch Horizon into a clean, distraction-free Kids Home Screen showing **only** your allowed apps — App Drawer, Horizon Settings, Search, Dock, and Gestures are locked out until a parent taps **Exit (🔒)** and verifies.
+
+> **Tip for parents:** Before handing your phone over in Kids Mode, swipe away any previously open apps in Android's Recents switcher so kids stay inside their allowed apps.
+
+---
+
+## 8. Android Work Profile & Focus Mode
 
 ### Work & Personal Profiles
 - If your phone has an Android Work Profile configured, Horizon automatically adds **Personal** and **Work** tabs inside the App Drawer.
@@ -143,7 +173,7 @@ Under **Horizon Settings → Focus & Wellbeing**:
 
 ---
 
-## 8. Gestures & Notification Badges
+## 9. Gestures & Notification Badges
 
 ### Gestures & Actions
 Under **Horizon Settings → Gestures & Actions**, configure:
@@ -161,7 +191,7 @@ Under **Horizon Settings → Notification Badges**:
 
 ---
 
-## 9. Backup, Restore & Importing Layouts
+## 10. Backup, Restore & Importing Layouts
 
 Under **Horizon Settings → Backup & Reset**:
 - **Local JSON Backup:** Tap **Export** to save your complete layout, folders, widgets, dock, hidden apps, gestures, and theme settings as a local `.json` file. Tap **Restore** anytime to reload it — any restored widgets appear as **Tap to Restore Widget** placeholders so you can re-bind them in place with a single tap.
@@ -172,7 +202,7 @@ Under **Horizon Settings → Backup & Reset**:
 
 ---
 
-## 10. In-App GitHub Auto-Updater
+## 11. In-App GitHub Auto-Updater
 
 Under **Horizon Settings → About & Updates**:
 - Choose your update check schedule:
@@ -183,7 +213,7 @@ Under **Horizon Settings → About & Updates**:
 
 ---
 
-## 11. Troubleshooting & Tips
+## 12. Troubleshooting & Tips
 
 | Question | Answer |
 | :--- | :--- |
