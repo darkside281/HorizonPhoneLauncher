@@ -262,6 +262,20 @@ fun HomeScreen(
             }
         }
 
+        val rawStatusTopDp = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
+        val isAnyDraggingOuter = draggingItem != null || draggingDockItem != null || folderDragApp != null
+        val hasTopChrome = isAnyDraggingOuter ||
+            config.searchBarPlacement == SearchBarPlacement.TOP ||
+            (workState.hasWorkProfile && config.showWorkProfileHomePill) ||
+            config.focusModeEnabled
+        // Reclaim dead space below tall punch-hole status bars when no top bar is shown,
+        // while keeping a clean margin below the status bar clock & battery icons.
+        val effectiveTopInset = if (!hasTopChrome && rawStatusTopDp > 36.dp) {
+            (rawStatusTopDp - 14.dp).coerceAtLeast(28.dp)
+        } else {
+            rawStatusTopDp
+        }
+
         Box(
             modifier = modifier
                 .fillMaxSize()
@@ -308,7 +322,7 @@ fun HomeScreen(
                         },
                     )
                 }
-                .statusBarsPadding()
+                .padding(top = effectiveTopInset)
                 .navigationBarsPadding(),
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
@@ -478,8 +492,10 @@ fun HomeScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(
-                                horizontal = config.homeHorizontalPadding.dp.dp,
-                                vertical = config.homeVerticalPadding.dp.dp,
+                                start = config.homeHorizontalPadding.dp.dp,
+                                end = config.homeHorizontalPadding.dp.dp,
+                                top = if (hasTopChrome) 0.dp else (config.homeVerticalPadding.dp / 2).dp,
+                                bottom = config.homeVerticalPadding.dp.dp,
                             )
                             .onGloballyPositioned { coords ->
                                 if (pageIndex == currentLogicalPage) {
