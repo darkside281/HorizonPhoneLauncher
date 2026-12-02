@@ -1,7 +1,6 @@
 package com.clearhome.launcher.ui
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -88,7 +87,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -142,48 +140,23 @@ fun AppDrawerSheet(
     val minimalListState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val dismissThresholdPx = with(density) { 110.dp.toPx() }
-    var pullTargetY by remember { mutableFloatStateOf(0f) }
-    var isActivelyPulling by remember { mutableStateOf(false) }
-    val pullOffsetY by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = pullTargetY,
-        animationSpec = if (isActivelyPulling) androidx.compose.animation.core.snap() else spring(),
-        label = "drawer_pull_offset",
-    )
+    val dismissThresholdPx = with(density) { 64.dp.toPx() }
+    var pullAccumulatedY by remember { mutableFloatStateOf(0f) }
+    var dismissTriggered by remember { mutableStateOf(false) }
 
-    // Always reset pull offset cleanly whenever the drawer opens (prevents getting stuck halfway down if reopened during exit)
+    // Always reset swipe-down state cleanly whenever the drawer opens
     LaunchedEffect(isDrawerOpen) {
         if (isDrawerOpen) {
-            isActivelyPulling = false
-            pullTargetY = 0f
-        }
-    }
-
-    // Safety net: if a gesture is interrupted by a system event without fling/end, snap back cleanly
-    LaunchedEffect(pullTargetY, isActivelyPulling, gridState.isScrollInProgress, minimalListState.isScrollInProgress) {
-        if (pullTargetY > 0f && !gridState.isScrollInProgress && !minimalListState.isScrollInProgress) {
-            kotlinx.coroutines.delay(220L)
-            if (pullTargetY > 0f && !gridState.isScrollInProgress && !minimalListState.isScrollInProgress) {
-                isActivelyPulling = false
-                if (pullTargetY >= dismissThresholdPx) {
-                    onClose()
-                } else {
-                    pullTargetY = 0f
-                }
-            }
+            pullAccumulatedY = 0f
+            dismissTriggered = false
         }
     }
 
     val pullToDismissConnection = remember(gridState, minimalListState, dismissThresholdPx, effectiveViewMode) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                // If user already started pulling drawer down and now drags back up, consume it first
-                if (pullTargetY > 0f && available.y < 0f) {
-                    isActivelyPulling = true
-                    val next = (pullTargetY + available.y).coerceAtLeast(0f)
-                    val consumedY = next - pullTargetY
-                    pullTargetY = next
-                    return Offset(0f, consumedY)
+                if (pullAccumulatedY > 0f && available.y < 0f) {
+                    pullAccumulatedY = (pullAccumulatedY + available.y).coerceAtLeast(0f)
                 }
                 return Offset.Zero
             }
@@ -193,44 +166,38 @@ fun AppDrawerSheet(
                 available: Offset,
                 source: NestedScrollSource,
             ): Offset {
-                // When at the very top of the grid or minimal list, dragging further down pulls the drawer down to close
+                // When at the very top of the grid or minimal list, a downward swipe closes the drawer
+                // using the exact same slide + fade transition as opening it.
                 val atTop = if (effectiveViewMode == DrawerViewMode.MINIMAL_LIST) {
                     minimalListState.firstVisibleItemIndex == 0 && minimalListState.firstVisibleItemScrollOffset == 0
                 } else {
                     gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0
                 }
-                if (atTop && available.y > 0f && source == NestedScrollSource.UserInput) {
-                    isActivelyPulling = true
-                    pullTargetY = (pullTargetY + available.y).coerceAtLeast(0f)
+                if (atTop && available.y > 0f && source == NestedScrollSource.UserInput && !dismissTriggered) {
+                    pullAccumulatedY += available.y
+                    if (pullAccumulatedY >= dismissThresholdPx) {
+                        dismissTriggered = true
+                        onClose()
+                    }
                     return Offset(0f, available.y)
                 }
                 return Offset.Zero
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
-                if (pullTargetY > 0f) {
-                    isActivelyPulling = false
-                    val shouldClose = pullTargetY >= dismissThresholdPx || available.y > 900f
-                    if (shouldClose) {
+                if (pullAccumulatedY > 0f) {
+                    if (!dismissTriggered && (pullAccumulatedY >= dismissThresholdPx || available.y > 700f)) {
+                        dismissTriggered = true
                         onClose()
-                    } else {
-                        pullTargetY = 0f
                     }
+                    pullAccumulatedY = 0f
                     return available
                 }
                 return Velocity.Zero
             }
 
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                if (pullTargetY > 0f) {
-                    isActivelyPulling = false
-                    val shouldClose = pullTargetY >= dismissThresholdPx
-                    if (shouldClose) {
-                        onClose()
-                    } else {
-                        pullTargetY = 0f
-                    }
-                }
+                pullAccumulatedY = 0f
                 return Velocity.Zero
             }
         }
@@ -308,7 +275,6 @@ fun AppDrawerSheet(
         }
     }
 
-    val dragAlpha = (1f - (pullOffsetY / (dismissThresholdPx * 3.5f))).coerceIn(0.65f, 1f)
     val drawerBaseBg = config.drawerBgTint.colorHex?.let { androidx.compose.ui.graphics.Color(it) }
         ?: MaterialTheme.colorScheme.surface
     val drawerAlpha = (config.drawerBgOpacityPercent.coerceIn(45, 100) / 100f)
@@ -316,10 +282,7 @@ fun AppDrawerSheet(
     Surface(
         modifier = modifier
             .fillMaxSize()
-            .offset { IntOffset(0, pullOffsetY.roundToInt()) }
-            .alpha(dragAlpha)
             .nestedScroll(pullToDismissConnection),
-        shape = if (pullOffsetY > 2f) RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp) else RoundedCornerShape(0.dp),
         color = drawerBaseBg.copy(alpha = drawerAlpha),
     ) {
         Column(
@@ -335,17 +298,21 @@ fun AppDrawerSheet(
                     .pointerInput(dismissThresholdPx) {
                         detectVerticalDragGestures(
                             onVerticalDrag = { _, dragAmount ->
-                                isActivelyPulling = true
-                                pullTargetY = (pullTargetY + dragAmount).coerceAtLeast(0f)
+                                if (dragAmount > 0f && !dismissTriggered) {
+                                    pullAccumulatedY += dragAmount
+                                    if (pullAccumulatedY >= dismissThresholdPx) {
+                                        dismissTriggered = true
+                                        onClose()
+                                    }
+                                } else if (dragAmount < 0f) {
+                                    pullAccumulatedY = (pullAccumulatedY + dragAmount).coerceAtLeast(0f)
+                                }
                             },
                             onDragEnd = {
-                                isActivelyPulling = false
-                                val shouldClose = pullTargetY >= dismissThresholdPx
-                                if (shouldClose) onClose() else pullTargetY = 0f
+                                pullAccumulatedY = 0f
                             },
                             onDragCancel = {
-                                isActivelyPulling = false
-                                pullTargetY = 0f
+                                pullAccumulatedY = 0f
                             },
                         )
                     }
@@ -687,17 +654,21 @@ fun AppDrawerSheet(
                             .pointerInput(dismissThresholdPx) {
                                 detectVerticalDragGestures(
                                     onVerticalDrag = { _, dragAmount ->
-                                        isActivelyPulling = true
-                                        pullTargetY = (pullTargetY + dragAmount).coerceAtLeast(0f)
+                                        if (dragAmount > 0f && !dismissTriggered) {
+                                            pullAccumulatedY += dragAmount
+                                            if (pullAccumulatedY >= dismissThresholdPx) {
+                                                dismissTriggered = true
+                                                onClose()
+                                            }
+                                        } else if (dragAmount < 0f) {
+                                            pullAccumulatedY = (pullAccumulatedY + dragAmount).coerceAtLeast(0f)
+                                        }
                                     },
                                     onDragEnd = {
-                                        isActivelyPulling = false
-                                        val shouldClose = pullTargetY >= dismissThresholdPx
-                                        if (shouldClose) onClose() else pullTargetY = 0f
+                                        pullAccumulatedY = 0f
                                     },
                                     onDragCancel = {
-                                        isActivelyPulling = false
-                                        pullTargetY = 0f
+                                        pullAccumulatedY = 0f
                                     },
                                 )
                             },
