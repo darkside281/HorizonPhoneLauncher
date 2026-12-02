@@ -85,8 +85,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _snackbarMessages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val snackbarMessages: SharedFlow<String> = _snackbarMessages.asSharedFlow()
 
-    private val _returnToFirstPageEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    val returnToFirstPageEvents: SharedFlow<Unit> = _returnToFirstPageEvents.asSharedFlow()
+    private val _homeReturnNonce = MutableStateFlow(0L)
+    val homeReturnNonce: StateFlow<Long> = _homeReturnNonce.asStateFlow()
 
     private val saveQueue = MutableSharedFlow<LauncherConfig>(
         replay = 1,
@@ -267,7 +267,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun returnToFirstPage() {
         _currentPage.value = 0
-        _returnToFirstPageEvents.tryEmit(Unit)
+        _homeReturnNonce.value += 1L
     }
 
     fun checkForUpdates(manual: Boolean = false) {

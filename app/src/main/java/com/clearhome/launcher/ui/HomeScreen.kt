@@ -193,20 +193,24 @@ fun HomeScreen(
             viewModel.setCurrentPage(currentLogicalPage)
         }
 
-        // Pressing the Home button smoothly returns to Page 1 (shortest path when infinite scrolling is on)
-        LaunchedEffect(pagerState, useInfinite, pageCount) {
-            viewModel.returnToFirstPageEvents.collect {
-                val curLogical = Math.floorMod(pagerState.currentPage, pageCount)
-                if (curLogical != 0) {
-                    val targetVirtual = if (useInfinite) {
-                        val forward = (pageCount - curLogical) % pageCount
-                        val backward = curLogical
-                        if (forward < backward) pagerState.currentPage + forward else pagerState.currentPage - backward
-                    } else {
-                        0
-                    }
-                    pagerState.animateScrollToPage(targetVirtual)
+        // Pressing the Home button smoothly returns to Page 1 (shortest path when infinite scrolling is on).
+        // Keyed on homeReturnNonce so an interrupted scroll animation (e.g. finger touch cancelling
+        // PagerState's MutatorMutex) can never permanently kill future Home button presses.
+        val homeReturnNonce by viewModel.homeReturnNonce.collectAsState()
+        var handledHomeReturnNonce by remember { mutableStateOf(homeReturnNonce) }
+        LaunchedEffect(homeReturnNonce, pagerState, useInfinite, pageCount) {
+            if (homeReturnNonce == handledHomeReturnNonce) return@LaunchedEffect
+            handledHomeReturnNonce = homeReturnNonce
+            val curLogical = Math.floorMod(pagerState.currentPage, pageCount)
+            if (curLogical != 0) {
+                val targetVirtual = if (useInfinite) {
+                    val forward = (pageCount - curLogical) % pageCount
+                    val backward = curLogical
+                    if (forward < backward) pagerState.currentPage + forward else pagerState.currentPage - backward
+                } else {
+                    0
                 }
+                pagerState.animateScrollToPage(targetVirtual)
             }
         }
 
