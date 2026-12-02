@@ -31,11 +31,13 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.ChildCare
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DashboardCustomize
 import androidx.compose.material.icons.filled.DoNotDisturbOn
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Restore
@@ -132,6 +134,18 @@ private enum class SettingsPage(
         icon = Icons.Default.DoNotDisturbOn,
         keywords = "focus mode digital wellbeing limits minimal distraction badges pause",
     ),
+    APP_LOCK(
+        title = "App Lock",
+        subtitle = "Lock sensitive apps with Fingerprint, Face, or a 4-digit PIN",
+        icon = Icons.Default.Lock,
+        keywords = "app lock biometric fingerprint face pin password security privacy banking",
+    ),
+    KIDS_MODE(
+        title = "Kids Mode",
+        subtitle = "Restrict phone to chosen apps with parent biometric / PIN exit",
+        icon = Icons.Default.ChildCare,
+        keywords = "kids mode child family allowed apps parent pin lock restrict",
+    ),
     PROFILES(
         title = "Work & Personal",
         subtitle = "Android Work Profile pause toggle & profile separation",
@@ -212,6 +226,14 @@ fun SettingsScreen(
         val page = activeSubPage!!
         if (page == SettingsPage.ABOUT) {
             AboutScreen(viewModel = viewModel, onBack = { activeSubPage = null }, modifier = modifier)
+            return
+        }
+        if (page == SettingsPage.APP_LOCK) {
+            AppLockSettingsScreen(viewModel = viewModel, onBack = { activeSubPage = null }, modifier = modifier)
+            return
+        }
+        if (page == SettingsPage.KIDS_MODE) {
+            KidsModeSettingsScreen(viewModel = viewModel, onBack = { activeSubPage = null }, modifier = modifier)
             return
         }
 
@@ -846,7 +868,15 @@ fun SettingsScreen(
                                 title = category.title,
                                 subtitle = category.subtitle,
                                 icon = category.icon,
-                                onClick = { activeSubPage = category },
+                                onClick = {
+                                    if (category == SettingsPage.APP_LOCK && config.lockedAppKeys.isNotEmpty()) {
+                                        viewModel.requestAuth(
+                                            AuthRequest.UnlockAppLockSettings { activeSubPage = SettingsPage.APP_LOCK },
+                                        )
+                                    } else {
+                                        activeSubPage = category
+                                    }
+                                },
                             )
                         }
                     }

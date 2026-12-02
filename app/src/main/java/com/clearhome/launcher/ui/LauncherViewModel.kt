@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.clearhome.launcher.data.AppRepository
+import com.clearhome.launcher.data.AuthHelper
 import com.clearhome.launcher.data.ConfigStore
 import com.clearhome.launcher.data.GitHubReleaseInfo
 import com.clearhome.launcher.data.GitHubUpdater
@@ -30,6 +31,36 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.UUID
+
+sealed interface AuthRequest {
+    val isKidsModeAuth: Boolean
+    val title: String
+    val subtitle: String
+
+    data class UnlockApp(val app: AppEntry) : AuthRequest {
+        override val isKidsModeAuth: Boolean = false
+        override val title: String = "Unlock ${app.label}"
+        override val subtitle: String = "Verify to open this locked app"
+    }
+
+    data class UnlockAppLockSettings(val onUnlocked: () -> Unit) : AuthRequest {
+        override val isKidsModeAuth: Boolean = false
+        override val title: String = "Unlock App Lock Settings"
+        override val subtitle: String = "Verify to manage locked apps and PIN"
+    }
+
+    data class UnlockAppFromDrawer(val app: AppEntry) : AuthRequest {
+        override val isKidsModeAuth: Boolean = false
+        override val title: String = "Unlock ${app.label}"
+        override val subtitle: String = "Verify to remove app lock"
+    }
+
+    data object ExitKidsMode : AuthRequest {
+        override val isKidsModeAuth: Boolean = true
+        override val title: String = "Exit Kids Mode"
+        override val subtitle: String = "Parent verification required"
+    }
+}
 
 sealed interface UpdateUiState {
     data object Idle : UpdateUiState
@@ -88,6 +119,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     val snackbarMessages: SharedFlow<String> = _snackbarMessages.asSharedFlow()
 
     val installedIconPacks: StateFlow<List<InstalledIconPack>> = appRepository.installedIconPacks
+
+    private val _pendingAuthRequest = MutableStateFlow<AuthRequest?>(null)
+    val pendingAuthRequest: StateFlow<AuthRequest?> = _pendingAuthRequest.asStateFlow()
 
     private val _homeReturnNonce = MutableStateFlow(0L)
     val homeReturnNonce: StateFlow<Long> = _homeReturnNonce.asStateFlow()
@@ -396,6 +430,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun launchApp(entry: AppEntry) {
         if (entry.key == AppRepository.HORIZON_SETTINGS_KEY) {
+            if (_config.value.kidsModeEnabled) return
             openSettings()
             return
         }
@@ -403,6 +438,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             showMessage("Work profile is paused. Turn on work apps to launch ${entry.label}.")
             return
         }
+        val cfg = _config.value
+        if (!cfg.kidsModeEnabled && entry.key in cfg.lockedAppKeys) {
+            _pendingAuthRequest.value = AuthRequest.UnlockApp(entry)
+            return
+        }
+        launchAppDirect(entry)
+    }
+
+    fun launchAppDirect(entry: AppEntry) {
         val launched = appRepository.launchApp(entry)
         if (launched) {
             updateConfig { cfg ->
@@ -410,9 +454,94 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 nextCounts[entry.key] = (nextCounts[entry.key] ?: 0) + 1
                 cfg.copy(appLaunchCounts = nextCounts)
             }
+            closeDrawer()
+            openFolder(null)
         } else {
             showMessage("Unable to launch ${entry.label}")
         }
+    }
+
+    fun requestAuth(request: AuthRequest) {
+        _pendingAuthRequest.value = request
+    }
+
+    fun clearAuthRequest() {
+        _pendingAuthRequest.value = null
+    }
+
+    fun completeAuthRequest(request: AuthRequest) {
+        _pendingAuthRequest.value = null
+        when (request) {
+            is AuthRequest.UnlockApp -> launchAppDirect(request.app)
+            is AuthRequest.UnlockAppLockSettings -> request.onUnlocked()
+            is AuthRequest.UnlockAppFromDrawer -> toggleLockedApp(request.app.key)
+            is AuthRequest.ExitKidsMode -> {
+                updateConfig { it.copy(kidsModeEnabled = false) }
+                showMessage("Exited Kids Mode")
+            }
+        }
+    }
+
+    // --- App Lock (completely separate from Kids Mode) ---
+
+    fun toggleLockedApp(appKey: String) {
+        var nowLocked = false
+        updateConfig { cfg ->
+            val next = cfg.lockedAppKeys.toMutableSet()
+            if (appKey in next) {
+                next.remove(appKey)
+                nowLocked = false
+            } else {
+                next.add(appKey)
+                nowLocked = true
+            }
+            cfg.copy(lockedAppKeys = next)
+        }
+        val label = appsByKey.value[appKey]?.label ?: "App"
+        showMessage(if (nowLocked) "Locked $label" else "Unlocked $label")
+    }
+
+    fun setAppLockUseBiometric(enabled: Boolean) {
+        updateConfig { it.copy(appLockUseBiometric = enabled) }
+    }
+
+    fun setAppLockPin(pin: String?) {
+        val hashed = pin?.takeIf { it.length == 4 }?.let { AuthHelper.hashPin(it) }
+        updateConfig { it.copy(appLockPinHash = hashed) }
+        showMessage(if (hashed != null) "App Lock 4-digit PIN saved" else "App Lock PIN cleared")
+    }
+
+    // --- Kids Mode (completely separate from App Lock) ---
+
+    fun toggleKidsAllowedApp(appKey: String) {
+        updateConfig { cfg ->
+            val next = cfg.kidsAllowedAppKeys.toMutableSet()
+            if (appKey in next) next.remove(appKey) else next.add(appKey)
+            cfg.copy(kidsAllowedAppKeys = next)
+        }
+    }
+
+    fun setKidsModeUseBiometric(enabled: Boolean) {
+        updateConfig { it.copy(kidsModeUseBiometric = enabled) }
+    }
+
+    fun setKidsModePin(pin: String?) {
+        val hashed = pin?.takeIf { it.length == 4 }?.let { AuthHelper.hashPin(it) }
+        updateConfig { it.copy(kidsModePinHash = hashed) }
+        showMessage(if (hashed != null) "Kids Mode Parent PIN saved" else "Kids Mode Parent PIN cleared")
+    }
+
+    fun enterKidsMode() {
+        val cfg = _config.value
+        if (cfg.kidsAllowedAppKeys.isEmpty()) {
+            showMessage("Select at least one allowed app in Kids Mode settings first")
+            return
+        }
+        closeWallpaperPicker()
+        closeDrawer()
+        closeSettings()
+        openFolder(null)
+        updateConfig { it.copy(kidsModeEnabled = true) }
     }
 
     fun launchAppByKey(appKey: String) {

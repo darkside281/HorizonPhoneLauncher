@@ -63,6 +63,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChildCare
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.CreateNewFolder
@@ -1382,6 +1383,19 @@ fun HomeScreen(
                         Icon(Icons.Default.DoNotDisturbOn, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
                         Text(if (config.focusModeEnabled) "Turn Off Focus Mode" else "Turn On Focus Mode")
+                    }
+                    if (config.kidsAllowedAppKeys.isNotEmpty()) {
+                        FilledTonalButton(
+                            onClick = {
+                                showHomeMenu = false
+                                viewModel.enterKidsMode()
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(Icons.Default.ChildCare, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Enter Kids Mode")
+                        }
                     }
                     OutlinedButton(
                         onClick = {

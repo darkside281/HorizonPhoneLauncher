@@ -48,6 +48,7 @@ import com.clearhome.launcher.ui.WallpaperPickerDialog
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.clearhome.launcher.data.AuthHelper
 import com.clearhome.launcher.model.HomeLayoutMode
 import com.clearhome.launcher.ui.AppDrawerSheet
 import com.clearhome.launcher.ui.HomeScreen
@@ -226,6 +227,50 @@ class MainActivity : ComponentActivity() {
                 val drawerAutoFocus by viewModel.drawerAutoFocusSearch.collectAsState()
                 val isSettingsOpen by viewModel.isSettingsOpen.collectAsState()
                 val isWallpaperPickerOpen by viewModel.isWallpaperPickerOpen.collectAsState()
+                val pendingAuth by viewModel.pendingAuthRequest.collectAsState()
+                var showPinDialogFor by remember { mutableStateOf<com.clearhome.launcher.ui.AuthRequest?>(null) }
+
+                LaunchedEffect(pendingAuth) {
+                    val req = pendingAuth ?: run {
+                        showPinDialogFor = null
+                        return@LaunchedEffect
+                    }
+                    val useBio = if (req.isKidsModeAuth) launcherConfig.kidsModeUseBiometric else launcherConfig.appLockUseBiometric
+                    val pinHash = if (req.isKidsModeAuth) launcherConfig.kidsModePinHash else launcherConfig.appLockPinHash
+                    val hasPin = !pinHash.isNullOrBlank()
+
+                    if (useBio && AuthHelper.canUseBiometricOrCredential(this@MainActivity)) {
+                        showPinDialogFor = null
+                        AuthHelper.authenticateBiometric(
+                            activity = this@MainActivity,
+                            title = req.title,
+                            subtitle = req.subtitle,
+                            hasPinFallback = hasPin,
+                            onSuccess = { viewModel.completeAuthRequest(req) },
+                            onUsePinFallback = { showPinDialogFor = req },
+                            onCancelOrError = { err ->
+                                if (err != null) viewModel.showMessage(err)
+                                viewModel.clearAuthRequest()
+                            },
+                        )
+                    } else if (hasPin) {
+                        showPinDialogFor = req
+                    } else {
+                        // Neither biometric nor PIN available on device: fall back to device credential prompt
+                        AuthHelper.authenticateBiometric(
+                            activity = this@MainActivity,
+                            title = req.title,
+                            subtitle = req.subtitle,
+                            hasPinFallback = false,
+                            onSuccess = { viewModel.completeAuthRequest(req) },
+                            onUsePinFallback = { viewModel.clearAuthRequest() },
+                            onCancelOrError = { err ->
+                                if (err != null) viewModel.showMessage(err)
+                                viewModel.clearAuthRequest()
+                            },
+                        )
+                    }
+                }
                 val openFolderId by viewModel.openFolderId.collectAsState()
                 val snackbarHostState = remember { SnackbarHostState() }
 
@@ -236,7 +281,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 // Smooth back navigation: Settings -> Drawer -> Folder -> stay on Home
-                BackHandler(enabled = isSettingsOpen || isDrawerOpen || openFolderId != null) {
+                BackHandler(enabled = !launcherConfig.kidsModeEnabled && (isSettingsOpen || isDrawerOpen || openFolderId != null)) {
                     when {
                         isSettingsOpen -> viewModel.closeSettings()
                         isDrawerOpen -> viewModel.closeDrawer()
@@ -245,7 +290,9 @@ class MainActivity : ComponentActivity() {
                 }
 
                 Box(modifier = Modifier.fillMaxSize()) {
-                    if (launcherConfig.homeLayoutMode == HomeLayoutMode.MINIMAL_LIST) {
+                    if (launcherConfig.kidsModeEnabled) {
+                        com.clearhome.launcher.ui.KidsModeHomeScreen(viewModel = viewModel)
+                    } else if (launcherConfig.homeLayoutMode == HomeLayoutMode.MINIMAL_LIST) {
                         MinimalHomeScreen(viewModel = viewModel)
                     } else {
                         HomeScreen(
@@ -260,7 +307,7 @@ class MainActivity : ComponentActivity() {
                     }
 
                     AnimatedVisibility(
-                        visible = isDrawerOpen,
+                        visible = isDrawerOpen && !launcherConfig.kidsModeEnabled,
                         enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
                         exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut(),
                     ) {
@@ -272,7 +319,7 @@ class MainActivity : ComponentActivity() {
                     }
 
                     AnimatedVisibility(
-                        visible = isSettingsOpen,
+                        visible = isSettingsOpen && !launcherConfig.kidsModeEnabled,
                         enter = fadeIn(),
                         exit = fadeOut(),
                     ) {
@@ -289,13 +336,49 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    if (isWallpaperPickerOpen) {
+                    if (isWallpaperPickerOpen && !launcherConfig.kidsModeEnabled) {
                         WallpaperPickerDialog(
                             isInfiniteWallpaper = launcherConfig.infiniteScrolling,
                             onOpenSystemWallpaperPicker = { openWallpaperPicker() },
                             onWallpaperApplied = { msg -> viewModel.showMessage(msg) },
                             onDismiss = { viewModel.closeWallpaperPicker() },
                         )
+                    }
+
+                    showPinDialogFor?.let { req ->
+                        val pinHash = if (req.isKidsModeAuth) launcherConfig.kidsModePinHash else launcherConfig.appLockPinHash
+                        val useBio = if (req.isKidsModeAuth) launcherConfig.kidsModeUseBiometric else launcherConfig.appLockUseBiometric
+                        if (!pinHash.isNullOrBlank()) {
+                            com.clearhome.launcher.ui.PinVerifyDialog(
+                                title = req.title,
+                                subtitle = req.subtitle,
+                                storedPinHash = pinHash,
+                                canRetryBiometric = useBio && AuthHelper.canUseBiometricOrCredential(this@MainActivity),
+                                onRetryBiometric = {
+                                    showPinDialogFor = null
+                                    AuthHelper.authenticateBiometric(
+                                        activity = this@MainActivity,
+                                        title = req.title,
+                                        subtitle = req.subtitle,
+                                        hasPinFallback = true,
+                                        onSuccess = { viewModel.completeAuthRequest(req) },
+                                        onUsePinFallback = { showPinDialogFor = req },
+                                        onCancelOrError = { err ->
+                                            if (err != null) viewModel.showMessage(err)
+                                            viewModel.clearAuthRequest()
+                                        },
+                                    )
+                                },
+                                onVerified = {
+                                    showPinDialogFor = null
+                                    viewModel.completeAuthRequest(req)
+                                },
+                                onDismiss = {
+                                    showPinDialogFor = null
+                                    viewModel.clearAuthRequest()
+                                },
+                            )
+                        }
                     }
 
                     SnackbarHost(

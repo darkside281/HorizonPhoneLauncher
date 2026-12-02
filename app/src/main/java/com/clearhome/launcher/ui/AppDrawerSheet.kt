@@ -1080,6 +1080,22 @@ fun AppDrawerSheet(
                         Text("Hide from App Drawer")
                     }
                     if (app.key != com.clearhome.launcher.data.AppRepository.HORIZON_SETTINGS_KEY) {
+                        val isLocked = app.key in config.lockedAppKeys
+                        OutlinedButton(
+                            onClick = {
+                                contextMenuApp = null
+                                if (isLocked) {
+                                    viewModel.requestAuth(AuthRequest.UnlockAppFromDrawer(app))
+                                } else {
+                                    viewModel.toggleLockedApp(app.key)
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(Icons.Default.Apps, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (isLocked) "Unlock App" else "Lock App")
+                        }
                         OutlinedButton(
                             onClick = {
                                 contextMenuApp = null
