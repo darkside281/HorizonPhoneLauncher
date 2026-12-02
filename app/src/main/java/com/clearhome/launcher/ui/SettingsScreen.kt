@@ -1127,7 +1127,9 @@ fun SettingsScreen(
         GlobalIconPackDialog(
             installedPacks = installedIconPacks,
             selectedPackPackage = config.iconPackPackage,
+            customOverrideCount = config.customAppIcons.size,
             onSelectPack = { pkg -> viewModel.setGlobalIconPack(pkg) },
+            onClearAllOverrides = { viewModel.clearAllCustomAppIcons() },
             onDismiss = { showIconPackDialog = false },
         )
     }

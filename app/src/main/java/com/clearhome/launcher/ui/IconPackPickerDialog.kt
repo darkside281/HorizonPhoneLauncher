@@ -63,7 +63,9 @@ import kotlinx.coroutines.withContext
 fun GlobalIconPackDialog(
     installedPacks: List<InstalledIconPack>,
     selectedPackPackage: String?,
+    customOverrideCount: Int = 0,
     onSelectPack: (String?) -> Unit,
+    onClearAllOverrides: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
@@ -98,6 +100,17 @@ fun GlobalIconPackDialog(
                                 onDismiss()
                             },
                         )
+                    }
+                }
+                if (customOverrideCount > 0) {
+                    OutlinedButton(
+                        onClick = {
+                            onClearAllOverrides()
+                            onDismiss()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Reset $customOverrideCount Per-App Icon ${if (customOverrideCount == 1) "Override" else "Overrides"}")
                     }
                 }
                 if (installedPacks.isEmpty()) {

@@ -313,6 +313,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         showMessage(if (override == null) "Reset $label icon to default" else "Updated $label icon")
     }
 
+    fun clearAllCustomAppIcons() {
+        updateConfig { it.copy(customAppIcons = emptyMap()) }
+        showMessage("Reset all custom app icons to default")
+    }
+
     fun returnToFirstPage() {
         _currentPage.value = 0
         _homeReturnNonce.value += 1L

@@ -73,6 +73,7 @@ class AppRepository(
         maskUnthemed = maskUnthemedIcons
         customIcons = overrides
         if (changed) {
+            refreshJob?.cancel()
             iconCache.evictAll()
             refresh()
         }
@@ -213,6 +214,9 @@ class AppRepository(
             )
 
             val density = context.resources.displayMetrics.densityDpi
+            val activePack = globalIconPack
+            val activeMask = maskUnthemed
+            val activeOverrides = customIcons
             val loaded = mutableListOf<AppEntry>()
 
             for (profile in profiles) {
@@ -226,21 +230,23 @@ class AppRepository(
                     // Hide ClearHome itself from the drawer so users don't accidentally nest it.
                     if (component.packageName == context.packageName) continue
                     val key = "${component.packageName}|${component.className}|$serial"
-                    val cachedIcon = iconCache.get(key)
+                    val appOverride = activeOverrides[key]
+                    val iconCacheKey = "$key|${activePack.orEmpty()}|$activeMask|${appOverride?.packPackage.orEmpty()}|${appOverride?.drawableName.orEmpty()}"
+                    val cachedIcon = iconCache.get(iconCacheKey)
                     val badgedIcon = cachedIcon ?: run {
                         val rawDrawable = runCatching { info.getBadgedIcon(density) }.getOrNull()
                         val themed = iconPackManager.resolveAppIcon(
                             component = component,
                             fallbackDrawable = rawDrawable,
-                            globalPackPackage = globalIconPack,
-                            maskUnthemed = maskUnthemed,
-                            customOverride = customIcons[key],
+                            globalPackPackage = activePack,
+                            maskUnthemed = activeMask,
+                            customOverride = appOverride,
                         )
                         if (themed != null) {
-                            iconCache.put(key, themed)
+                            iconCache.put(iconCacheKey, themed)
                             themed
                         } else {
-                            rawDrawable?.toCachedBitmap(key)
+                            rawDrawable?.toCachedBitmap(iconCacheKey)
                         }
                     }
                     val label = info.label?.toString().orEmpty().ifBlank { component.packageName }
