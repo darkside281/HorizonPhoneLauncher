@@ -661,45 +661,45 @@ fun KidsModeSettingsScreen(
                                     else "Enter Kids Mode (${config.kidsAllowedAppKeys.size} apps)",
                                 )
                             }
-                        }
-                        HorizontalDivider()
-                        Text(
-                            text = "Parent Exit Method",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        AuthMethodSelectorRow(
-                            selected = config.kidsModeAuthMethod,
-                            onSelect = { method ->
-                                viewModel.setKidsModeAuthMethod(method)
-                                if (method == AuthUnlockMethod.PIN_ONLY && config.kidsModePinHash == null) {
-                                    showPinSetup = true
-                                }
-                            },
-                        )
-                        Text(
-                            text = when (config.kidsModeAuthMethod) {
-                                AuthUnlockMethod.ALL -> "Exit with Fingerprint / Face or your 4-digit Parent PIN."
-                                AuthUnlockMethod.BIOMETRIC_ONLY -> "Exit with Fingerprint or Face Unlock only (no PIN fallback)."
-                                AuthUnlockMethod.PIN_ONLY -> "Exit with your 4-digit Parent PIN only (biometrics disabled)."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        if (config.kidsModeAuthMethod != AuthUnlockMethod.BIOMETRIC_ONLY) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                OutlinedButton(
-                                    onClick = { showPinSetup = true },
-                                    modifier = Modifier.weight(1f),
+                            HorizontalDivider()
+                            Text(
+                                text = "Parent Exit Method",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            AuthMethodSelectorRow(
+                                selected = config.kidsModeAuthMethod,
+                                onSelect = { method ->
+                                    viewModel.setKidsModeAuthMethod(method)
+                                    if (method == AuthUnlockMethod.PIN_ONLY && config.kidsModePinHash == null) {
+                                        showPinSetup = true
+                                    }
+                                },
+                            )
+                            Text(
+                                text = when (config.kidsModeAuthMethod) {
+                                    AuthUnlockMethod.ALL -> "Exit with Fingerprint / Face or your 4-digit Parent PIN."
+                                    AuthUnlockMethod.BIOMETRIC_ONLY -> "Exit with Fingerprint or Face Unlock only (no PIN fallback)."
+                                    AuthUnlockMethod.PIN_ONLY -> "Exit with your 4-digit Parent PIN only (biometrics disabled)."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            if (config.kidsModeAuthMethod != AuthUnlockMethod.BIOMETRIC_ONLY) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Text(if (config.kidsModePinHash != null) "Change Parent PIN" else "Set Parent 4-Digit PIN")
-                                }
-                                if (config.kidsModePinHash != null) {
-                                    OutlinedButton(onClick = { viewModel.setKidsModePin(null) }) {
-                                        Text("Clear PIN")
+                                    OutlinedButton(
+                                        onClick = { showPinSetup = true },
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        Text(if (config.kidsModePinHash != null) "Change Parent PIN" else "Set Parent 4-Digit PIN")
+                                    }
+                                    if (config.kidsModePinHash != null) {
+                                        OutlinedButton(onClick = { viewModel.setKidsModePin(null) }) {
+                                            Text("Clear PIN")
+                                        }
                                     }
                                 }
                             }
@@ -708,60 +708,62 @@ fun KidsModeSettingsScreen(
                 }
             }
 
-            item {
-                Text(
-                    text = "Allowed Apps in Kids Mode (${config.kidsAllowedAppKeys.size})",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-                Spacer(Modifier.height(6.dp))
-                OutlinedTextField(
-                    value = search,
-                    onValueChange = { search = it },
-                    placeholder = { Text("Search apps to allow...") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (search.isNotEmpty()) {
-                            IconButton(onClick = { search = "" }) {
-                                Icon(Icons.Default.Close, contentDescription = "Clear")
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-
-            items(selectableApps, key = { it.key }) { app ->
-                val allowed = app.key in config.kidsAllowedAppKeys
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable { viewModel.toggleKidsAllowedApp(app.key) }
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    app.icon?.let { bmp ->
-                        Image(
-                            bitmap = bmp,
-                            contentDescription = null,
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(10.dp)),
-                        )
-                    }
-                    Spacer(Modifier.width(12.dp))
+            if (config.kidsModeFeatureEnabled) {
+                item {
                     Text(
-                        text = app.label,
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
+                        text = "Allowed Apps in Kids Mode (${config.kidsAllowedAppKeys.size})",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 4.dp),
                     )
-                    Checkbox(checked = allowed, onCheckedChange = { viewModel.toggleKidsAllowedApp(app.key) })
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = search,
+                        onValueChange = { search = it },
+                        placeholder = { Text("Search apps to allow...") },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        trailingIcon = {
+                            if (search.isNotEmpty()) {
+                                IconButton(onClick = { search = "" }) {
+                                    Icon(Icons.Default.Close, contentDescription = "Clear")
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                items(selectableApps, key = { it.key }) { app ->
+                    val allowed = app.key in config.kidsAllowedAppKeys
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { viewModel.toggleKidsAllowedApp(app.key) }
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        app.icon?.let { bmp ->
+                            Image(
+                                bitmap = bmp,
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(10.dp)),
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            text = app.label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Checkbox(checked = allowed, onCheckedChange = { viewModel.toggleKidsAllowedApp(app.key) })
+                    }
                 }
             }
         }
