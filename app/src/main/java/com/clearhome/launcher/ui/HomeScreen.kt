@@ -112,6 +112,7 @@ import com.clearhome.launcher.model.AppEntry
 import com.clearhome.launcher.model.DockItem
 import com.clearhome.launcher.model.GestureAction
 import com.clearhome.launcher.model.HomeItem
+import com.clearhome.launcher.model.PaddingOption
 import com.clearhome.launcher.ui.components.AppIconTile
 import com.clearhome.launcher.ui.components.FolderIconTile
 
@@ -268,10 +269,13 @@ fun HomeScreen(
             config.searchBarPlacement == SearchBarPlacement.TOP ||
             (workState.hasWorkProfile && config.showWorkProfileHomePill) ||
             config.focusModeEnabled
-        // Reclaim dead space below tall punch-hole status bars when no top bar is shown,
-        // while keeping a clean margin below the status bar clock & battery icons.
-        val effectiveTopInset = if (!hasTopChrome && rawStatusTopDp > 36.dp) {
-            (rawStatusTopDp - 14.dp).coerceAtLeast(28.dp)
+        // Reclaim dead space below tall punch-hole status bars based on Height Padding when no top bar is shown
+        val effectiveTopInset = if (!hasTopChrome && rawStatusTopDp > 30.dp) {
+            when (config.homeVerticalPadding) {
+                PaddingOption.NONE -> 28.dp
+                PaddingOption.SMALL -> (rawStatusTopDp - 16.dp).coerceAtLeast(28.dp)
+                PaddingOption.MEDIUM, PaddingOption.LARGE -> rawStatusTopDp
+            }
         } else {
             rawStatusTopDp
         }
@@ -494,7 +498,7 @@ fun HomeScreen(
                             .padding(
                                 start = config.homeHorizontalPadding.dp.dp,
                                 end = config.homeHorizontalPadding.dp.dp,
-                                top = if (hasTopChrome) 0.dp else (config.homeVerticalPadding.dp / 2).dp,
+                                top = if (hasTopChrome) 0.dp else config.homeVerticalPadding.dp.dp,
                                 bottom = config.homeVerticalPadding.dp.dp,
                             )
                             .onGloballyPositioned { coords ->
