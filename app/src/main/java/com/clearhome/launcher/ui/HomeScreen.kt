@@ -1384,7 +1384,7 @@ fun HomeScreen(
                         Spacer(Modifier.width(8.dp))
                         Text(if (config.focusModeEnabled) "Turn Off Focus Mode" else "Turn On Focus Mode")
                     }
-                    if (config.kidsAllowedAppKeys.isNotEmpty()) {
+                    if (config.kidsModeFeatureEnabled && config.kidsAllowedAppKeys.isNotEmpty()) {
                         FilledTonalButton(
                             onClick = {
                                 showHomeMenu = false

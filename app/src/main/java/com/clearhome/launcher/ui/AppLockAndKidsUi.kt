@@ -630,17 +630,37 @@ fun KidsModeSettingsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        FilledTonalButton(
-                            onClick = { viewModel.enterKidsMode() },
-                            enabled = config.kidsAllowedAppKeys.isNotEmpty(),
+                        Row(
                             modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Icon(Icons.Default.ChildCare, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                if (config.kidsAllowedAppKeys.isEmpty()) "Select Allowed Apps Below First"
-                                else "Enter Kids Mode (${config.kidsAllowedAppKeys.size} apps)",
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Enable Kids Mode", style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    "Show 'Enter Kids Mode' in the Home Screen long-press menu",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(
+                                checked = config.kidsModeFeatureEnabled,
+                                onCheckedChange = { viewModel.setKidsModeFeatureEnabled(it) },
                             )
+                        }
+                        if (config.kidsModeFeatureEnabled) {
+                            FilledTonalButton(
+                                onClick = { viewModel.enterKidsMode() },
+                                enabled = config.kidsAllowedAppKeys.isNotEmpty(),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Icon(Icons.Default.ChildCare, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    if (config.kidsAllowedAppKeys.isEmpty()) "Select Allowed Apps Below First"
+                                    else "Enter Kids Mode (${config.kidsAllowedAppKeys.size} apps)",
+                                )
+                            }
                         }
                         HorizontalDivider()
                         Text(

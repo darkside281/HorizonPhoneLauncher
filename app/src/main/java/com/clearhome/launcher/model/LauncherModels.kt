@@ -377,6 +377,7 @@ data class LauncherConfig(
     val appLockUseBiometric: Boolean = true,
     val appLockAuthMethod: AuthUnlockMethod = AuthUnlockMethod.ALL,
     val appLockPinHash: String? = null,
+    val kidsModeFeatureEnabled: Boolean = false,
     val kidsModeEnabled: Boolean = false,
     val kidsAllowedAppKeys: Set<String> = emptySet(),
     val kidsModeUseBiometric: Boolean = true,

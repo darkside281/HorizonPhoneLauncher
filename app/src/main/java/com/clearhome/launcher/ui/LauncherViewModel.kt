@@ -522,6 +522,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     // --- Kids Mode (completely separate from App Lock) ---
 
+    fun setKidsModeFeatureEnabled(enabled: Boolean) {
+        updateConfig { cfg ->
+            cfg.copy(
+                kidsModeFeatureEnabled = enabled,
+                kidsModeEnabled = if (!enabled) false else cfg.kidsModeEnabled,
+            )
+        }
+    }
+
     fun toggleKidsAllowedApp(appKey: String) {
         updateConfig { cfg ->
             val next = cfg.kidsAllowedAppKeys.toMutableSet()
