@@ -235,40 +235,71 @@ class MainActivity : ComponentActivity() {
                         showPinDialogFor = null
                         return@LaunchedEffect
                     }
-                    val useBio = if (req.isKidsModeAuth) launcherConfig.kidsModeUseBiometric else launcherConfig.appLockUseBiometric
+                    val method = if (req.isKidsModeAuth) launcherConfig.kidsModeAuthMethod else launcherConfig.appLockAuthMethod
                     val pinHash = if (req.isKidsModeAuth) launcherConfig.kidsModePinHash else launcherConfig.appLockPinHash
                     val hasPin = !pinHash.isNullOrBlank()
 
-                    if (useBio && AuthHelper.canUseBiometricOrCredential(this@MainActivity)) {
-                        showPinDialogFor = null
-                        AuthHelper.authenticateBiometric(
-                            activity = this@MainActivity,
-                            title = req.title,
-                            subtitle = req.subtitle,
-                            hasPinFallback = hasPin,
-                            onSuccess = { viewModel.completeAuthRequest(req) },
-                            onUsePinFallback = { showPinDialogFor = req },
-                            onCancelOrError = { err ->
-                                if (err != null) viewModel.showMessage(err)
+                    when (method) {
+                        com.clearhome.launcher.model.AuthUnlockMethod.PIN_ONLY -> {
+                            if (hasPin) {
+                                showPinDialogFor = req
+                            } else {
+                                // Fallback to device credential if user selected PIN Only without setting a Horizon PIN yet
+                                AuthHelper.authenticateBiometric(
+                                    activity = this@MainActivity,
+                                    title = req.title,
+                                    subtitle = req.subtitle,
+                                    hasPinFallback = false,
+                                    allowDeviceCredential = true,
+                                    onSuccess = { viewModel.completeAuthRequest(req) },
+                                    onUsePinFallback = { viewModel.clearAuthRequest() },
+                                    onCancelOrError = { err ->
+                                        if (err != null) viewModel.showMessage(err)
+                                        viewModel.clearAuthRequest()
+                                    },
+                                )
+                            }
+                        }
+
+                        com.clearhome.launcher.model.AuthUnlockMethod.BIOMETRIC_ONLY -> {
+                            showPinDialogFor = null
+                            AuthHelper.authenticateBiometric(
+                                activity = this@MainActivity,
+                                title = req.title,
+                                subtitle = req.subtitle,
+                                hasPinFallback = false,
+                                allowDeviceCredential = false,
+                                onSuccess = { viewModel.completeAuthRequest(req) },
+                                onUsePinFallback = { viewModel.clearAuthRequest() },
+                                onCancelOrError = { err ->
+                                    if (err != null) viewModel.showMessage(err)
+                                    viewModel.clearAuthRequest()
+                                },
+                            )
+                        }
+
+                        com.clearhome.launcher.model.AuthUnlockMethod.ALL -> {
+                            if (AuthHelper.canUseBiometricOrCredential(this@MainActivity)) {
+                                showPinDialogFor = null
+                                AuthHelper.authenticateBiometric(
+                                    activity = this@MainActivity,
+                                    title = req.title,
+                                    subtitle = req.subtitle,
+                                    hasPinFallback = hasPin,
+                                    allowDeviceCredential = !hasPin,
+                                    onSuccess = { viewModel.completeAuthRequest(req) },
+                                    onUsePinFallback = { showPinDialogFor = req },
+                                    onCancelOrError = { err ->
+                                        if (err != null) viewModel.showMessage(err)
+                                        viewModel.clearAuthRequest()
+                                    },
+                                )
+                            } else if (hasPin) {
+                                showPinDialogFor = req
+                            } else {
                                 viewModel.clearAuthRequest()
-                            },
-                        )
-                    } else if (hasPin) {
-                        showPinDialogFor = req
-                    } else {
-                        // Neither biometric nor PIN available on device: fall back to device credential prompt
-                        AuthHelper.authenticateBiometric(
-                            activity = this@MainActivity,
-                            title = req.title,
-                            subtitle = req.subtitle,
-                            hasPinFallback = false,
-                            onSuccess = { viewModel.completeAuthRequest(req) },
-                            onUsePinFallback = { viewModel.clearAuthRequest() },
-                            onCancelOrError = { err ->
-                                if (err != null) viewModel.showMessage(err)
-                                viewModel.clearAuthRequest()
-                            },
-                        )
+                            }
+                        }
                     }
                 }
                 val openFolderId by viewModel.openFolderId.collectAsState()
@@ -347,13 +378,14 @@ class MainActivity : ComponentActivity() {
 
                     showPinDialogFor?.let { req ->
                         val pinHash = if (req.isKidsModeAuth) launcherConfig.kidsModePinHash else launcherConfig.appLockPinHash
-                        val useBio = if (req.isKidsModeAuth) launcherConfig.kidsModeUseBiometric else launcherConfig.appLockUseBiometric
+                        val method = if (req.isKidsModeAuth) launcherConfig.kidsModeAuthMethod else launcherConfig.appLockAuthMethod
                         if (!pinHash.isNullOrBlank()) {
                             com.clearhome.launcher.ui.PinVerifyDialog(
                                 title = req.title,
                                 subtitle = req.subtitle,
                                 storedPinHash = pinHash,
-                                canRetryBiometric = useBio && AuthHelper.canUseBiometricOrCredential(this@MainActivity),
+                                canRetryBiometric = method == com.clearhome.launcher.model.AuthUnlockMethod.ALL &&
+                                    AuthHelper.canUseBiometricOrCredential(this@MainActivity),
                                 onRetryBiometric = {
                                     showPinDialogFor = null
                                     AuthHelper.authenticateBiometric(

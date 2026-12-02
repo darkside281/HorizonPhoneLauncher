@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.clearhome.launcher.data.AppRepository
 import com.clearhome.launcher.data.AuthHelper
+import com.clearhome.launcher.model.AuthUnlockMethod
 import com.clearhome.launcher.model.BadgeStyle
 import com.clearhome.launcher.ui.components.AppIconTile
 
@@ -463,38 +464,45 @@ fun AppLockSettingsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Fingerprint / Face Unlock", style = MaterialTheme.typography.bodyLarge)
-                                Text(
-                                    "Prompt Android biometrics when opening locked apps",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Switch(
-                                checked = config.appLockUseBiometric,
-                                onCheckedChange = { viewModel.setAppLockUseBiometric(it) },
-                            )
-                        }
-                        HorizontalDivider()
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            FilledTonalButton(
-                                onClick = { showPinSetup = true },
-                                modifier = Modifier.weight(1f),
+                        Text(
+                            text = "Unlock Method",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        AuthMethodSelectorRow(
+                            selected = config.appLockAuthMethod,
+                            onSelect = { method ->
+                                viewModel.setAppLockAuthMethod(method)
+                                if (method == AuthUnlockMethod.PIN_ONLY && config.appLockPinHash == null) {
+                                    showPinSetup = true
+                                }
+                            },
+                        )
+                        Text(
+                            text = when (config.appLockAuthMethod) {
+                                AuthUnlockMethod.ALL -> "Uses Fingerprint / Face first, with 4-digit PIN fallback."
+                                AuthUnlockMethod.BIOMETRIC_ONLY -> "Requires Fingerprint or Face Unlock only (no PIN fallback)."
+                                AuthUnlockMethod.PIN_ONLY -> "Requires your local 4-digit PIN only (biometrics disabled)."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (config.appLockAuthMethod != AuthUnlockMethod.BIOMETRIC_ONLY) {
+                            HorizontalDivider()
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Text(if (config.appLockPinHash != null) "Change 4-Digit PIN" else "Set 4-Digit PIN")
-                            }
-                            if (config.appLockPinHash != null) {
-                                OutlinedButton(onClick = { viewModel.setAppLockPin(null) }) {
-                                    Text("Clear PIN")
+                                FilledTonalButton(
+                                    onClick = { showPinSetup = true },
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text(if (config.appLockPinHash != null) "Change 4-Digit PIN" else "Set 4-Digit PIN")
+                                }
+                                if (config.appLockPinHash != null) {
+                                    OutlinedButton(onClick = { viewModel.setAppLockPin(null) }) {
+                                        Text("Clear PIN")
+                                    }
                                 }
                             }
                         }
@@ -635,37 +643,44 @@ fun KidsModeSettingsScreen(
                             )
                         }
                         HorizontalDivider()
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Parent Fingerprint / Face Exit", style = MaterialTheme.typography.bodyLarge)
-                                Text(
-                                    "Use biometrics to exit Kids Mode",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Switch(
-                                checked = config.kidsModeUseBiometric,
-                                onCheckedChange = { viewModel.setKidsModeUseBiometric(it) },
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            OutlinedButton(
-                                onClick = { showPinSetup = true },
-                                modifier = Modifier.weight(1f),
+                        Text(
+                            text = "Parent Exit Method",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        AuthMethodSelectorRow(
+                            selected = config.kidsModeAuthMethod,
+                            onSelect = { method ->
+                                viewModel.setKidsModeAuthMethod(method)
+                                if (method == AuthUnlockMethod.PIN_ONLY && config.kidsModePinHash == null) {
+                                    showPinSetup = true
+                                }
+                            },
+                        )
+                        Text(
+                            text = when (config.kidsModeAuthMethod) {
+                                AuthUnlockMethod.ALL -> "Exit with Fingerprint / Face or your 4-digit Parent PIN."
+                                AuthUnlockMethod.BIOMETRIC_ONLY -> "Exit with Fingerprint or Face Unlock only (no PIN fallback)."
+                                AuthUnlockMethod.PIN_ONLY -> "Exit with your 4-digit Parent PIN only (biometrics disabled)."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (config.kidsModeAuthMethod != AuthUnlockMethod.BIOMETRIC_ONLY) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Text(if (config.kidsModePinHash != null) "Change Parent PIN" else "Set Parent 4-Digit PIN")
-                            }
-                            if (config.kidsModePinHash != null) {
-                                OutlinedButton(onClick = { viewModel.setKidsModePin(null) }) {
-                                    Text("Clear PIN")
+                                OutlinedButton(
+                                    onClick = { showPinSetup = true },
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text(if (config.kidsModePinHash != null) "Change Parent PIN" else "Set Parent 4-Digit PIN")
+                                }
+                                if (config.kidsModePinHash != null) {
+                                    OutlinedButton(onClick = { viewModel.setKidsModePin(null) }) {
+                                        Text("Clear PIN")
+                                    }
                                 }
                             }
                         }
@@ -738,5 +753,37 @@ fun KidsModeSettingsScreen(
             onPinSaved = { pin -> viewModel.setKidsModePin(pin) },
             onDismiss = { showPinSetup = false },
         )
+    }
+}
+
+@Composable
+private fun AuthMethodSelectorRow(
+    selected: AuthUnlockMethod,
+    onSelect: (AuthUnlockMethod) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        AuthUnlockMethod.entries.forEach { method ->
+            val isSelected = method == selected
+            if (isSelected) {
+                FilledTonalButton(
+                    onClick = { onSelect(method) },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(method.shortLabel, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+            } else {
+                OutlinedButton(
+                    onClick = { onSelect(method) },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(method.shortLabel, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                }
+            }
+        }
     }
 }

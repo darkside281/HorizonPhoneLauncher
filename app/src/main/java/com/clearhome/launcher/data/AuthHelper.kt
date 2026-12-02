@@ -56,6 +56,7 @@ object AuthHelper {
         title: String,
         subtitle: String,
         hasPinFallback: Boolean,
+        allowDeviceCredential: Boolean = false,
         onSuccess: () -> Unit,
         onUsePinFallback: () -> Unit,
         onCancelOrError: (String?) -> Unit,
@@ -77,7 +78,7 @@ object AuthHelper {
                 executor,
                 DialogInterface.OnClickListener { _, _ -> onUsePinFallback() },
             )
-        } else {
+        } else if (allowDeviceCredential) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 builder.setAllowedAuthenticators(
                     BiometricManager.Authenticators.BIOMETRIC_STRONG or
@@ -94,6 +95,19 @@ object AuthHelper {
                     DialogInterface.OnClickListener { _, _ -> onCancelOrError(null) },
                 )
             }
+        } else {
+            // Strictly Biometric Only (Fingerprint / Face — no PIN or device credential fallback)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                builder.setAllowedAuthenticators(
+                    BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                        BiometricManager.Authenticators.BIOMETRIC_WEAK,
+                )
+            }
+            builder.setNegativeButton(
+                "Cancel",
+                executor,
+                DialogInterface.OnClickListener { _, _ -> onCancelOrError(null) },
+            )
         }
 
         val prompt = runCatching { builder.build() }.getOrElse { err ->

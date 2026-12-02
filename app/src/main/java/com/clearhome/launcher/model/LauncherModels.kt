@@ -139,6 +139,13 @@ enum class StatusBarIconMode(val displayName: String) {
 }
 
 @Serializable
+enum class AuthUnlockMethod(val displayName: String, val shortLabel: String) {
+    ALL("Biometric + PIN", "All"),
+    BIOMETRIC_ONLY("Biometric Only", "Biometric"),
+    PIN_ONLY("PIN Only", "PIN Only"),
+}
+
+@Serializable
 enum class UpdateCheckMode(val displayName: String, val intervalMs: Long) {
     MANUAL("Manual Only", Long.MAX_VALUE),
     AUTOMATIC("Automatic (Daily)", 24L * 60 * 60 * 1000),
@@ -368,10 +375,12 @@ data class LauncherConfig(
     val focusBlockedAppKeys: Set<String> = emptySet(),
     val lockedAppKeys: Set<String> = emptySet(),
     val appLockUseBiometric: Boolean = true,
+    val appLockAuthMethod: AuthUnlockMethod = AuthUnlockMethod.ALL,
     val appLockPinHash: String? = null,
     val kidsModeEnabled: Boolean = false,
     val kidsAllowedAppKeys: Set<String> = emptySet(),
     val kidsModeUseBiometric: Boolean = true,
+    val kidsModeAuthMethod: AuthUnlockMethod = AuthUnlockMethod.ALL,
     val kidsModePinHash: String? = null,
     val showWorkProfileHomePill: Boolean = false,
     val updateCheckMode: UpdateCheckMode = UpdateCheckMode.WEEKLY,

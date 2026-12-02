@@ -505,6 +505,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         updateConfig { it.copy(appLockUseBiometric = enabled) }
     }
 
+    fun setAppLockAuthMethod(method: com.clearhome.launcher.model.AuthUnlockMethod) {
+        updateConfig {
+            it.copy(
+                appLockAuthMethod = method,
+                appLockUseBiometric = method != com.clearhome.launcher.model.AuthUnlockMethod.PIN_ONLY,
+            )
+        }
+    }
+
     fun setAppLockPin(pin: String?) {
         val hashed = pin?.takeIf { it.length == 4 }?.let { AuthHelper.hashPin(it) }
         updateConfig { it.copy(appLockPinHash = hashed) }
@@ -523,6 +532,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun setKidsModeUseBiometric(enabled: Boolean) {
         updateConfig { it.copy(kidsModeUseBiometric = enabled) }
+    }
+
+    fun setKidsModeAuthMethod(method: com.clearhome.launcher.model.AuthUnlockMethod) {
+        updateConfig {
+            it.copy(
+                kidsModeAuthMethod = method,
+                kidsModeUseBiometric = method != com.clearhome.launcher.model.AuthUnlockMethod.PIN_ONLY,
+            )
+        }
     }
 
     fun setKidsModePin(pin: String?) {
