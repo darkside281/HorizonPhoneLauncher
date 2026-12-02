@@ -289,6 +289,7 @@ sealed interface HomeItem {
         val appWidgetId: Int,
         val providerComponent: String = "",
         val frameStyle: WidgetFrameStyle = WidgetFrameStyle.TRANSPARENT,
+        val topAlign: Boolean = false,
     ) : HomeItem
 }
 

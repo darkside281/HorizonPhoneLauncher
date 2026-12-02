@@ -937,6 +937,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun toggleWidgetTopAlign(widgetId: String) {
+        updateConfig { current ->
+            current.copy(
+                homeItems = current.homeItems.map { item ->
+                    if (item is HomeItem.WidgetItem && item.id == widgetId) {
+                        item.copy(topAlign = !item.topAlign)
+                    } else item
+                },
+            )
+        }
+    }
+
     fun setWidgetFrameStyle(widgetId: String, style: com.clearhome.launcher.model.WidgetFrameStyle) {
         updateConfig { current ->
             current.copy(

@@ -55,6 +55,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -72,6 +73,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Wallpaper
+import androidx.compose.material.icons.filled.VerticalAlignTop
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material.icons.filled.Work
 import androidx.compose.material.icons.filled.WorkOff
@@ -917,6 +919,22 @@ fun HomeScreen(
                                         Icon(Icons.Default.Palette, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(4.dp))
                                         Text(activeResizeWidget.frameStyle.displayName, style = MaterialTheme.typography.labelMedium)
+                                    }
+                                    TextButton(
+                                        onClick = { viewModel.toggleWidgetTopAlign(activeResizeWidget.id) },
+                                    ) {
+                                        Icon(
+                                            Icons.Default.VerticalAlignTop,
+                                            contentDescription = "Top-align widget",
+                                            tint = if (activeResizeWidget.topAlign) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(
+                                            text = "Top",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (activeResizeWidget.topAlign) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
                                     }
                                     TextButton(
                                         onClick = {
@@ -2119,16 +2137,22 @@ private fun HomeWidgetContainer(
                     Modifier.border(2.dp, MaterialTheme.colorScheme.primary, cornerShape)
                 } else Modifier
             ),
+        contentAlignment = if (widgetItem.topAlign) Alignment.TopCenter else Alignment.Center,
     ) {
         if (info != null) {
-            key(widgetItem.appWidgetId) {
+            key(widgetItem.appWidgetId, widgetItem.topAlign) {
+                val targetHeightParam = if (widgetItem.topAlign) {
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                } else {
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                }
                 AndroidView(
                     factory = { ctx ->
                         val hostView = appWidgetHost.createView(ctx, widgetItem.appWidgetId, info)
                         hostView.setAppWidget(widgetItem.appWidgetId, info)
                         hostView.layoutParams = ViewGroup.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            targetHeightParam,
                         )
                         applyCornerClip(hostView, cornerRadiusDp)
                         reportWidgetSize(hostView, widgetWidthDp, widgetHeightDp)
@@ -2136,6 +2160,21 @@ private fun HomeWidgetContainer(
                         hostView
                     },
                     update = { hostView ->
+                        if (hostView.layoutParams?.height != targetHeightParam) {
+                            hostView.layoutParams = ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                targetHeightParam,
+                            )
+                            hostView.requestLayout()
+                        }
+                        if (widgetItem.topAlign && hostView.childCount > 0) {
+                            val child = hostView.getChildAt(0)
+                            val lp = child.layoutParams as? android.widget.FrameLayout.LayoutParams
+                            if (lp != null && lp.gravity != (android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL)) {
+                                lp.gravity = android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL
+                                child.layoutParams = lp
+                            }
+                        }
                         applyCornerClip(hostView, cornerRadiusDp)
                         val currentSize = widgetWidthDp to widgetHeightDp
                         if (lastReportedSize != currentSize) {
@@ -2143,7 +2182,11 @@ private fun HomeWidgetContainer(
                             reportWidgetSize(hostView, widgetWidthDp, widgetHeightDp)
                         }
                     },
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = if (widgetItem.topAlign) {
+                        Modifier.fillMaxWidth().wrapContentHeight()
+                    } else {
+                        Modifier.fillMaxSize()
+                    },
                 )
             }
         } else {
