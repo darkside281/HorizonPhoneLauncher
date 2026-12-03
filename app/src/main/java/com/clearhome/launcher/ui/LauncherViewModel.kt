@@ -231,8 +231,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             )
         }
 
+        val isTablet = getApplication<Application>().resources.configuration.smallestScreenWidthDp >= 600
         updateConfig {
             it.copy(
+                homeColumns = if (isTablet) 8 else it.homeColumns,
+                dockColumns = if (isTablet) 7 else it.dockColumns,
+                drawerColumns = if (isTablet) 7 else it.drawerColumns,
+                lockHomeRotation = if (isTablet) false else it.lockHomeRotation,
                 dockItems = dockItems,
                 homeItems = homeItems,
                 isInitialized = true,
@@ -248,8 +253,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun updateGridDimensions(columns: Int? = null, rows: Int? = null, pageCount: Int? = null) {
         updateConfig { cfg ->
-            val nextCols = (columns ?: cfg.homeColumns).coerceIn(3, 7)
-            val nextRows = (rows ?: cfg.homeRows).coerceIn(4, 8)
+            val nextCols = (columns ?: cfg.homeColumns).coerceIn(3, 10)
+            val nextRows = (rows ?: cfg.homeRows).coerceIn(4, 10)
             val nextPages = (pageCount ?: cfg.pageCount).coerceIn(1, 6)
             val resizedBase = cfg.copy(homeColumns = nextCols, homeRows = nextRows, pageCount = nextPages, homeItems = emptyList())
             val placed = mutableListOf<HomeItem>()

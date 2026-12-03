@@ -206,6 +206,11 @@ fun SettingsScreen(
     var searchQuery by remember { mutableStateOf("") }
 
     val installedIconPacks by viewModel.installedIconPacks.collectAsState()
+    val isTablet = androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp >= 600
+    val maxHomeCols = if (isTablet) 10 else 7
+    val maxHomeRows = if (isTablet) 10 else 8
+    val maxDockCols = if (isTablet) 10 else 7
+    val maxDrawerGrid = if (isTablet) 8 else 6
 
     var gestureDialogSlot by remember { mutableStateOf<String?>(null) }
     var homeChoiceDialog by remember { mutableStateOf<String?>(null) }
@@ -298,14 +303,14 @@ fun SettingsScreen(
                             SettingsGroupCard(title = "Home Grid") {
                                 SettingsSliderRow(
                                     label = "Columns",
-                                    value = config.homeColumns,
-                                    range = 3..7,
+                                    value = config.homeColumns.coerceIn(3, maxHomeCols),
+                                    range = 3..maxHomeCols,
                                     onValueChange = { c -> viewModel.updateGridDimensions(columns = c) },
                                 )
                                 SettingsSliderRow(
                                     label = "Rows",
-                                    value = config.homeRows,
-                                    range = 4..8,
+                                    value = config.homeRows.coerceIn(4, maxHomeRows),
+                                    range = 4..maxHomeRows,
                                     onValueChange = { r -> viewModel.updateGridDimensions(rows = r) },
                                 )
                                 SettingsSliderRow(
@@ -382,8 +387,8 @@ fun SettingsScreen(
                                 )
                                 SettingsSliderRow(
                                     label = "Dock Icons",
-                                    value = config.dockColumns,
-                                    range = 3..7,
+                                    value = config.dockColumns.coerceIn(3, maxDockCols),
+                                    range = 3..maxDockCols,
                                     onValueChange = { cols -> viewModel.updateConfig { it.copy(dockColumns = cols) } },
                                 )
                                 SettingsSwitchRow(
@@ -406,11 +411,11 @@ fun SettingsScreen(
                                 HorizontalDivider()
                                 InteractiveGridSizePicker(
                                     title = "Drawer Grid Size",
-                                    subtitle = "Tap or drag on the 6×6 grid to draw your preferred layout",
-                                    selectedCols = config.drawerColumns.coerceIn(2, 6),
-                                    selectedRows = config.drawerRows.coerceIn(2, 6),
-                                    maxCols = 6,
-                                    maxRows = 6,
+                                    subtitle = "Tap or drag on the ${maxDrawerGrid}×${maxDrawerGrid} grid to draw your preferred layout",
+                                    selectedCols = config.drawerColumns.coerceIn(2, maxDrawerGrid),
+                                    selectedRows = config.drawerRows.coerceIn(2, maxDrawerGrid),
+                                    maxCols = maxDrawerGrid,
+                                    maxRows = maxDrawerGrid,
                                     minCols = 2,
                                     minRows = 2,
                                     onSizeChanged = { c, r ->

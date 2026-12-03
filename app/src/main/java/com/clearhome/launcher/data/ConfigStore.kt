@@ -45,11 +45,11 @@ class ConfigStore(context: Context) {
             val parsed = json.decodeFromString(LauncherConfig.serializer(), rawJson)
             // Sanitize ranges so a hand-edited backup can never break layout grids.
             parsed.copy(
-                homeColumns = parsed.homeColumns.coerceIn(3, 7),
-                homeRows = parsed.homeRows.coerceIn(3, 8),
+                homeColumns = parsed.homeColumns.coerceIn(3, 10),
+                homeRows = parsed.homeRows.coerceIn(3, 10),
                 pageCount = parsed.pageCount.coerceIn(1, 7),
-                dockColumns = parsed.dockColumns.coerceIn(3, 7),
-                drawerColumns = parsed.drawerColumns.coerceIn(3, 6),
+                dockColumns = parsed.dockColumns.coerceIn(3, 10),
+                drawerColumns = parsed.drawerColumns.coerceIn(2, 10),
                 isInitialized = true,
             )
         }
