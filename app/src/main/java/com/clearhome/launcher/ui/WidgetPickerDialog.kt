@@ -101,7 +101,7 @@ fun WidgetPickerDialog(
     }
 
     var searchQuery by remember { mutableStateOf("") }
-    var expandedPkg by remember { mutableStateOf<String?>(groups.firstOrNull()?.packageName) }
+    var expandedPkg by remember { mutableStateOf<String?>(null) }
 
     val filteredGroups = remember(groups, searchQuery) {
         val q = searchQuery.trim()
