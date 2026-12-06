@@ -172,7 +172,7 @@ fun MinimalHomeScreen(
     // Seamless scroll transitions:
     // - Scrolling up on Favorites (past end or anywhere on non-overflowing list) transitions into All Apps A–Z.
     // - Scrolling down at the very top of All Apps returns cleanly to Clock + Favorites.
-    val favoritesScrollConnection = remember(favoritesListState) {
+    val favoritesScrollConnection = remember(favoritesListState, config.minimalScrollToAllApps) {
         object : NestedScrollConnection {
             var accumUp = 0f
             override fun onPostScroll(
@@ -180,6 +180,7 @@ fun MinimalHomeScreen(
                 available: Offset,
                 source: NestedScrollSource,
             ): Offset {
+                if (!config.minimalScrollToAllApps) return Offset.Zero
                 if (source == NestedScrollSource.UserInput && available.y < 0f) {
                     accumUp += -available.y
                     if (accumUp > 72f) {
@@ -407,7 +408,7 @@ fun MinimalHomeScreen(
                     )
                 )
             )
-            .pointerInput(config.swipeDownAction, showingAllApps) {
+            .pointerInput(config.swipeUpAction, config.swipeDownAction, showingAllApps, config.minimalScrollToAllApps) {
                 var totalDy = 0f
                 var triggered = false
                 detectVerticalDragGestures(
@@ -419,8 +420,12 @@ fun MinimalHomeScreen(
                         totalDy += dragAmount
                         if (!triggered && !showingAllApps && totalDy < -72f) {
                             triggered = true
-                            showingAllApps = true
-                            scope.launch { listState.scrollToItem(0) }
+                            if (config.minimalScrollToAllApps) {
+                                showingAllApps = true
+                                scope.launch { listState.scrollToItem(0) }
+                            } else {
+                                viewModel.executeGesture(config.swipeUpAction)
+                            }
                         } else if (!triggered && !showingAllApps && totalDy > 90f) {
                             triggered = true
                             viewModel.executeGesture(config.swipeDownAction)

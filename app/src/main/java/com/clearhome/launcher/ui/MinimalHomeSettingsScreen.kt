@@ -268,6 +268,13 @@ fun MinimalHomeSettingsScreen(
                         )
                         HorizontalDivider()
                         MinimalSwitchRow(
+                            title = "Scroll Up for All Apps",
+                            subtitle = "Scroll up on Favorites to browse all apps inline (turn off to keep screen fixed to Favorites)",
+                            checked = config.minimalScrollToAllApps,
+                            onCheckedChange = { on -> viewModel.updateConfig { it.copy(minimalScrollToAllApps = on) } },
+                        )
+                        HorizontalDivider()
+                        MinimalSwitchRow(
                             title = "Show Bottom Search & Settings Bar",
                             subtitle = "When hidden, long-press empty space for Settings or swipe up for Drawer",
                             checked = config.minimalShowBottomBar,

@@ -448,6 +448,7 @@ data class LauncherConfig(
     val minimalRowSpacing: MinimalRowSpacing = MinimalRowSpacing.NORMAL,
     val minimalShowBottomBar: Boolean = true,
     val minimalShowEmbeddedNotifications: Boolean = true,
+    val minimalScrollToAllApps: Boolean = true,
     val minimalScrimPercent: Int = 35,
     val showWorkProfileHomePill: Boolean = false,
     val updateCheckMode: UpdateCheckMode = UpdateCheckMode.WEEKLY,
