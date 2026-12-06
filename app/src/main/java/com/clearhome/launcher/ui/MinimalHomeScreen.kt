@@ -112,6 +112,7 @@ import com.clearhome.launcher.model.HomeItem
 import com.clearhome.launcher.model.HomeLayoutMode
 import com.clearhome.launcher.model.IconShapeStyle
 import com.clearhome.launcher.model.MinimalAlignment
+import com.clearhome.launcher.model.MinimalClockAlignment
 import com.clearhome.launcher.model.MinimalClockFormat
 import com.clearhome.launcher.model.MinimalClockStyle
 import com.clearhome.launcher.model.MinimalClockWeight
@@ -525,76 +526,179 @@ fun MinimalHomeScreen(
                 if (!showingAllApps) {
                     val showBatteryLine = config.minimalShowTodayInfo || config.hideStatusBar
                     if (config.minimalShowClock || config.minimalShowDate || showBatteryLine) {
+                        val clockHeaderAlign = when (config.minimalClockAlignment) {
+                            MinimalClockAlignment.LEFT -> Alignment.Start
+                            MinimalClockAlignment.CENTER, MinimalClockAlignment.FULL_WIDTH -> Alignment.CenterHorizontally
+                            MinimalClockAlignment.RIGHT -> Alignment.End
+                        }
+                        val hasDateOrTodayNonEditorial = config.minimalClockStyle != MinimalClockStyle.EDITORIAL && (
+                            config.minimalShowDate ||
+                                (showBatteryLine && (nextAlarmStr != null || batteryPct != null))
+                        )
                         Spacer(modifier = Modifier.height(if (config.hideStatusBar) 16.dp else 24.dp))
-                        if (config.minimalShowClock) {
-                            MinimalCustomClockHeader(
-                                style = config.minimalClockStyle,
-                                timeStr = timeStr,
-                                hourStr = hourStr,
-                                minuteStr = minuteStr,
-                                shortDayUpper = shortDayUpper,
-                                shortDateUpper = shortDateUpper,
-                                batteryPct = if (showBatteryLine) batteryPct else null,
-                                clockSp = config.minimalClockSize.sp,
-                                clockWeight = clockWeight,
-                                fontFamily = fontFamily,
-                                alignment = config.minimalAlignment,
-                                editorialFullWidth = config.minimalEditorialFullWidth,
-                            )
-                        }
-                        if (config.minimalShowDate && config.minimalClockStyle != MinimalClockStyle.EDITORIAL) {
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = dateStr,
-                                fontFamily = fontFamily,
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    color = Color.White.copy(alpha = 0.88f),
-                                    shadow = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 1.5f), 4f),
-                                ),
-                            )
-                        }
-                        if (showBatteryLine && (nextAlarmStr != null || (batteryPct != null && config.minimalClockStyle != MinimalClockStyle.EDITORIAL))) {
-                            Spacer(modifier = Modifier.height(4.dp))
+                        if (config.minimalClockAlignment == MinimalClockAlignment.FULL_WIDTH &&
+                            config.minimalClockStyle != MinimalClockStyle.EDITORIAL &&
+                            config.minimalShowClock &&
+                            hasDateOrTodayNonEditorial
+                        ) {
                             Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = if (config.minimalClockStyle == MinimalClockStyle.STACKED) {
+                                    Alignment.CenterVertically
+                                } else {
+                                    Alignment.Bottom
+                                },
                             ) {
-                                if (nextAlarmStr != null) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Alarm,
-                                            contentDescription = "Next alarm",
-                                            tint = Color.White.copy(alpha = 0.78f),
-                                            modifier = Modifier.size(13.dp),
-                                        )
+                                MinimalCustomClockHeader(
+                                    style = config.minimalClockStyle,
+                                    timeStr = timeStr,
+                                    hourStr = hourStr,
+                                    minuteStr = minuteStr,
+                                    shortDayUpper = shortDayUpper,
+                                    shortDateUpper = shortDateUpper,
+                                    batteryPct = if (showBatteryLine) batteryPct else null,
+                                    clockSp = config.minimalClockSize.sp,
+                                    clockWeight = clockWeight,
+                                    fontFamily = fontFamily,
+                                    clockAlignment = MinimalClockAlignment.LEFT,
+                                )
+                                Column(
+                                    horizontalAlignment = Alignment.End,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    if (config.minimalShowDate) {
                                         Text(
-                                            text = nextAlarmStr,
-                                            fontSize = 12.sp,
+                                            text = shortDateUpper,
                                             fontFamily = fontFamily,
-                                            color = Color.White.copy(alpha = 0.82f),
+                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                color = Color.White.copy(alpha = 0.90f),
+                                                shadow = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 1.5f), 4f),
+                                            ),
                                         )
                                     }
+                                    if (showBatteryLine && (nextAlarmStr != null || batteryPct != null)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            if (nextAlarmStr != null) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Alarm,
+                                                        contentDescription = "Next alarm",
+                                                        tint = Color.White.copy(alpha = 0.78f),
+                                                        modifier = Modifier.size(13.dp),
+                                                    )
+                                                    Text(
+                                                        text = nextAlarmStr,
+                                                        fontSize = 12.sp,
+                                                        fontFamily = fontFamily,
+                                                        color = Color.White.copy(alpha = 0.82f),
+                                                    )
+                                                }
+                                            }
+                                            if (batteryPct != null) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.BatteryStd,
+                                                        contentDescription = "Battery",
+                                                        tint = Color.White.copy(alpha = 0.78f),
+                                                        modifier = Modifier.size(13.dp),
+                                                    )
+                                                    Text(
+                                                        text = "$batteryPct%",
+                                                        fontSize = 12.sp,
+                                                        fontFamily = fontFamily,
+                                                        color = Color.White.copy(alpha = 0.82f),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
-                                if (batteryPct != null && config.minimalClockStyle != MinimalClockStyle.EDITORIAL) {
+                            }
+                        } else {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = clockHeaderAlign,
+                            ) {
+                                if (config.minimalShowClock) {
+                                    MinimalCustomClockHeader(
+                                        style = config.minimalClockStyle,
+                                        timeStr = timeStr,
+                                        hourStr = hourStr,
+                                        minuteStr = minuteStr,
+                                        shortDayUpper = shortDayUpper,
+                                        shortDateUpper = shortDateUpper,
+                                        batteryPct = if (showBatteryLine) batteryPct else null,
+                                        clockSp = config.minimalClockSize.sp,
+                                        clockWeight = clockWeight,
+                                        fontFamily = fontFamily,
+                                        clockAlignment = config.minimalClockAlignment,
+                                    )
+                                }
+                                if (config.minimalShowDate && config.minimalClockStyle != MinimalClockStyle.EDITORIAL) {
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = dateStr,
+                                        fontFamily = fontFamily,
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            color = Color.White.copy(alpha = 0.88f),
+                                            shadow = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 1.5f), 4f),
+                                        ),
+                                    )
+                                }
+                                if (showBatteryLine && (nextAlarmStr != null || (batteryPct != null && config.minimalClockStyle != MinimalClockStyle.EDITORIAL))) {
+                                    Spacer(modifier = Modifier.height(4.dp))
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Default.BatteryStd,
-                                            contentDescription = "Battery",
-                                            tint = Color.White.copy(alpha = 0.78f),
-                                            modifier = Modifier.size(13.dp),
-                                        )
-                                        Text(
-                                            text = "$batteryPct%",
-                                            fontSize = 12.sp,
-                                            fontFamily = fontFamily,
-                                            color = Color.White.copy(alpha = 0.82f),
-                                        )
+                                        if (nextAlarmStr != null) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Alarm,
+                                                    contentDescription = "Next alarm",
+                                                    tint = Color.White.copy(alpha = 0.78f),
+                                                    modifier = Modifier.size(13.dp),
+                                                )
+                                                Text(
+                                                    text = nextAlarmStr,
+                                                    fontSize = 12.sp,
+                                                    fontFamily = fontFamily,
+                                                    color = Color.White.copy(alpha = 0.82f),
+                                                )
+                                            }
+                                        }
+                                        if (batteryPct != null && config.minimalClockStyle != MinimalClockStyle.EDITORIAL) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.BatteryStd,
+                                                    contentDescription = "Battery",
+                                                    tint = Color.White.copy(alpha = 0.78f),
+                                                    modifier = Modifier.size(13.dp),
+                                                )
+                                                Text(
+                                                    text = "$batteryPct%",
+                                                    fontSize = 12.sp,
+                                                    fontFamily = fontFamily,
+                                                    color = Color.White.copy(alpha = 0.82f),
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -1198,10 +1302,10 @@ private fun MinimalCustomClockHeader(
     clockSp: Int,
     clockWeight: FontWeight,
     fontFamily: FontFamily,
-    alignment: MinimalAlignment,
-    editorialFullWidth: Boolean = false,
+    clockAlignment: MinimalClockAlignment,
 ) {
     val shadow = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 2f), 6f)
+    val editorialFullWidth = clockAlignment == MinimalClockAlignment.FULL_WIDTH
     when (style) {
         MinimalClockStyle.CLASSIC -> {
             Text(
@@ -1307,10 +1411,10 @@ private fun MinimalCustomClockHeader(
         }
 
         MinimalClockStyle.STACKED -> {
-            val colAlign = when (alignment) {
-                MinimalAlignment.LEFT -> Alignment.Start
-                MinimalAlignment.CENTER -> Alignment.CenterHorizontally
-                MinimalAlignment.RIGHT -> Alignment.End
+            val colAlign = when (clockAlignment) {
+                MinimalClockAlignment.LEFT, MinimalClockAlignment.FULL_WIDTH -> Alignment.Start
+                MinimalClockAlignment.CENTER -> Alignment.CenterHorizontally
+                MinimalClockAlignment.RIGHT -> Alignment.End
             }
             Column(
                 horizontalAlignment = colAlign,

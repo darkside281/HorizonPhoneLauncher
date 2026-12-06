@@ -195,6 +195,14 @@ enum class MinimalClockStyle(val displayName: String) {
 }
 
 @Serializable
+enum class MinimalClockAlignment(val displayName: String) {
+    LEFT("Left"),
+    CENTER("Center"),
+    RIGHT("Right"),
+    FULL_WIDTH("Full Width"),
+}
+
+@Serializable
 enum class IconShapeStyle(val displayName: String) {
     ROUNDED_SQUARE("Rounded Square"),
     SQUIRCLE("Squircle"),
@@ -477,7 +485,7 @@ data class LauncherConfig(
     val minimalFontStyle: MinimalFontStyle = MinimalFontStyle.DEFAULT,
     val minimalClockWeight: MinimalClockWeight = MinimalClockWeight.LIGHT,
     val minimalClockStyle: MinimalClockStyle = MinimalClockStyle.CLASSIC,
-    val minimalEditorialFullWidth: Boolean = false,
+    val minimalClockAlignment: MinimalClockAlignment = MinimalClockAlignment.LEFT,
     val hideStatusBar: Boolean = false,
     val minimalScrimPercent: Int = 35,
     val showWorkProfileHomePill: Boolean = false,

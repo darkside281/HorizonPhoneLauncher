@@ -75,6 +75,7 @@ import com.clearhome.launcher.model.HomeItem
 import com.clearhome.launcher.model.HomeLayoutMode
 import com.clearhome.launcher.model.LauncherConfig
 import com.clearhome.launcher.model.MinimalAlignment
+import com.clearhome.launcher.model.MinimalClockAlignment
 import com.clearhome.launcher.model.MinimalClockFormat
 import com.clearhome.launcher.model.MinimalClockSize
 import com.clearhome.launcher.model.MinimalClockStyle
@@ -221,14 +222,13 @@ fun MinimalHomeSettingsScreen(
                                 labelOf = { it.displayName },
                                 onSelect = { st -> viewModel.updateConfig { it.copy(minimalClockStyle = st) } },
                             )
-                            if (config.minimalClockStyle == MinimalClockStyle.EDITORIAL) {
-                                MinimalSwitchRow(
-                                    title = "Full-Width Editorial Clock",
-                                    subtitle = "Spread time, date, and battery across the full screen width",
-                                    checked = config.minimalEditorialFullWidth,
-                                    onCheckedChange = { on -> viewModel.updateConfig { it.copy(minimalEditorialFullWidth = on) } },
-                                )
-                            }
+                            MinimalChoiceRow(
+                                label = "Clock Alignment",
+                                options = MinimalClockAlignment.entries,
+                                selected = config.minimalClockAlignment,
+                                labelOf = { it.displayName },
+                                onSelect = { align -> viewModel.updateConfig { it.copy(minimalClockAlignment = align) } },
+                            )
                             MinimalChoiceRow(
                                 label = "Clock Format",
                                 options = MinimalClockFormat.entries,
@@ -431,90 +431,143 @@ private fun MinimalLivePreviewCard(config: LauncherConfig) {
                     .fillMaxHeight(),
                 horizontalAlignment = colAlign,
             ) {
-                if (config.minimalShowClock) {
-                    val timeLabel = if (config.minimalClockFormat == MinimalClockFormat.H12) "9:41 AM" else "09:41"
-                    when (config.minimalClockStyle) {
-                        MinimalClockStyle.CLASSIC -> {
-                            Text(
-                                text = timeLabel,
-                                fontSize = (config.minimalClockSize.sp * 0.42f).sp,
-                                fontWeight = previewClockWeight,
-                                fontFamily = previewFont,
-                                color = Color.White,
-                            )
+                val clockHeaderAlign = when (config.minimalClockAlignment) {
+                    MinimalClockAlignment.LEFT -> Alignment.Start
+                    MinimalClockAlignment.CENTER, MinimalClockAlignment.FULL_WIDTH -> Alignment.CenterHorizontally
+                    MinimalClockAlignment.RIGHT -> Alignment.End
+                }
+                val isFullWidthNonEditorial = config.minimalClockAlignment == MinimalClockAlignment.FULL_WIDTH &&
+                    config.minimalClockStyle != MinimalClockStyle.EDITORIAL &&
+                    config.minimalShowClock &&
+                    config.minimalShowDate
+                val timeLabel = if (config.minimalClockFormat == MinimalClockFormat.H12) "9:41 AM" else "09:41"
+                if (isFullWidthNonEditorial) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = if (config.minimalClockStyle == MinimalClockStyle.STACKED) Alignment.CenterVertically else Alignment.Bottom,
+                    ) {
+                        when (config.minimalClockStyle) {
+                            MinimalClockStyle.CLASSIC -> {
+                                Text(
+                                    text = timeLabel,
+                                    fontSize = (config.minimalClockSize.sp * 0.42f).sp,
+                                    fontWeight = previewClockWeight,
+                                    fontFamily = previewFont,
+                                    color = Color.White,
+                                )
+                            }
+                            MinimalClockStyle.DUAL_TONE -> {
+                                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text("09", fontSize = (config.minimalClockSize.sp * 0.46f).sp, fontWeight = FontWeight.SemiBold, fontFamily = previewFont, color = Color.White)
+                                    Text("41", fontSize = (config.minimalClockSize.sp * 0.46f).sp, fontWeight = FontWeight.Light, fontFamily = previewFont, color = Color.White.copy(alpha = 0.55f))
+                                }
+                            }
+                            MinimalClockStyle.STACKED -> {
+                                Column(horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.spacedBy((-4).dp)) {
+                                    Text("09", fontSize = (config.minimalClockSize.sp * 0.38f).sp, fontWeight = previewClockWeight, fontFamily = previewFont, color = Color.White)
+                                    Text("41", fontSize = (config.minimalClockSize.sp * 0.38f).sp, fontWeight = previewClockWeight, fontFamily = previewFont, color = Color.White.copy(alpha = 0.85f))
+                                }
+                            }
+                            MinimalClockStyle.EDITORIAL -> {}
                         }
-                        MinimalClockStyle.DUAL_TONE -> {
-                            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text("09", fontSize = (config.minimalClockSize.sp * 0.46f).sp, fontWeight = FontWeight.SemiBold, fontFamily = previewFont, color = Color.White)
-                                Text("41", fontSize = (config.minimalClockSize.sp * 0.46f).sp, fontWeight = FontWeight.Light, fontFamily = previewFont, color = Color.White.copy(alpha = 0.55f))
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("DEC 06", fontSize = 10.sp, fontFamily = previewFont, color = Color.White.copy(alpha = 0.88f))
+                            if (config.minimalShowTodayInfo || config.hideStatusBar) {
+                                Text("07:00 • 88%", fontSize = 8.sp, fontFamily = previewFont, color = Color.White.copy(alpha = 0.72f))
                             }
                         }
-                        MinimalClockStyle.EDITORIAL -> {
-                            val fullWidth = config.minimalEditorialFullWidth
-                            Box(
-                                modifier = if (fullWidth) Modifier.fillMaxWidth() else Modifier,
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = "SUN",
-                                    fontSize = if (fullWidth) 34.sp else 30.sp,
-                                    fontWeight = FontWeight.ExtraLight,
-                                    fontFamily = previewFont,
-                                    letterSpacing = if (fullWidth) 5.sp else 4.sp,
-                                    color = Color.White.copy(alpha = 0.92f),
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    style = TextStyle(
-                                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                                    ),
-                                    modifier = Modifier
-                                        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                                        .drawWithContent {
-                                            drawContent()
-                                            val bandHeight = (size.height * 0.36f).coerceAtLeast(11.dp.toPx())
-                                            drawRect(
-                                                color = Color.Black,
-                                                topLeft = Offset(0f, (size.height - bandHeight) / 2f),
-                                                size = Size(size.width, bandHeight),
-                                                blendMode = BlendMode.DstOut,
-                                            )
-                                        },
-                                )
-                                Row(
-                                    modifier = if (fullWidth) Modifier.fillMaxWidth() else Modifier,
-                                    horizontalArrangement = if (fullWidth) Arrangement.SpaceEvenly else Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    listOf(timeLabel, "DEC 06", "88%").forEach { item ->
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = clockHeaderAlign,
+                    ) {
+                        if (config.minimalShowClock) {
+                            when (config.minimalClockStyle) {
+                                MinimalClockStyle.CLASSIC -> {
+                                    Text(
+                                        text = timeLabel,
+                                        fontSize = (config.minimalClockSize.sp * 0.42f).sp,
+                                        fontWeight = previewClockWeight,
+                                        fontFamily = previewFont,
+                                        color = Color.White,
+                                    )
+                                }
+                                MinimalClockStyle.DUAL_TONE -> {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text("09", fontSize = (config.minimalClockSize.sp * 0.46f).sp, fontWeight = FontWeight.SemiBold, fontFamily = previewFont, color = Color.White)
+                                        Text("41", fontSize = (config.minimalClockSize.sp * 0.46f).sp, fontWeight = FontWeight.Light, fontFamily = previewFont, color = Color.White.copy(alpha = 0.55f))
+                                    }
+                                }
+                                MinimalClockStyle.EDITORIAL -> {
+                                    val fullWidth = config.minimalClockAlignment == MinimalClockAlignment.FULL_WIDTH
+                                    Box(
+                                        modifier = if (fullWidth) Modifier.fillMaxWidth() else Modifier,
+                                        contentAlignment = Alignment.Center,
+                                    ) {
                                         Text(
-                                            text = item,
-                                            fontSize = 8.sp,
-                                            fontWeight = FontWeight.Medium,
+                                            text = "SUN",
+                                            fontSize = if (fullWidth) 34.sp else 30.sp,
+                                            fontWeight = FontWeight.ExtraLight,
                                             fontFamily = previewFont,
-                                            letterSpacing = 0.8.sp,
-                                            color = Color.White,
+                                            letterSpacing = if (fullWidth) 5.sp else 4.sp,
+                                            color = Color.White.copy(alpha = 0.92f),
                                             maxLines = 1,
                                             softWrap = false,
+                                            style = TextStyle(
+                                                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                            ),
+                                            modifier = Modifier
+                                                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                                                .drawWithContent {
+                                                    drawContent()
+                                                    val bandHeight = (size.height * 0.36f).coerceAtLeast(11.dp.toPx())
+                                                    drawRect(
+                                                        color = Color.Black,
+                                                        topLeft = Offset(0f, (size.height - bandHeight) / 2f),
+                                                        size = Size(size.width, bandHeight),
+                                                        blendMode = BlendMode.DstOut,
+                                                    )
+                                                },
                                         )
+                                        Row(
+                                            modifier = if (fullWidth) Modifier.fillMaxWidth() else Modifier,
+                                            horizontalArrangement = if (fullWidth) Arrangement.SpaceEvenly else Arrangement.spacedBy(6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            listOf(timeLabel, "DEC 06", "88%").forEach { item ->
+                                                Text(
+                                                    text = item,
+                                                    fontSize = 8.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    fontFamily = previewFont,
+                                                    letterSpacing = 0.8.sp,
+                                                    color = Color.White,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                MinimalClockStyle.STACKED -> {
+                                    Column(horizontalAlignment = clockHeaderAlign, verticalArrangement = Arrangement.spacedBy((-4).dp)) {
+                                        Text("09", fontSize = (config.minimalClockSize.sp * 0.38f).sp, fontWeight = previewClockWeight, fontFamily = previewFont, color = Color.White)
+                                        Text("41", fontSize = (config.minimalClockSize.sp * 0.38f).sp, fontWeight = previewClockWeight, fontFamily = previewFont, color = Color.White.copy(alpha = 0.85f))
                                     }
                                 }
                             }
                         }
-                        MinimalClockStyle.STACKED -> {
-                            Column(horizontalAlignment = colAlign, verticalArrangement = Arrangement.spacedBy((-4).dp)) {
-                                Text("09", fontSize = (config.minimalClockSize.sp * 0.38f).sp, fontWeight = previewClockWeight, fontFamily = previewFont, color = Color.White)
-                                Text("41", fontSize = (config.minimalClockSize.sp * 0.38f).sp, fontWeight = previewClockWeight, fontFamily = previewFont, color = Color.White.copy(alpha = 0.85f))
-                            }
+                        if (config.minimalShowDate && config.minimalClockStyle != MinimalClockStyle.EDITORIAL) {
+                            Text(
+                                text = if (config.minimalShowTodayInfo || config.hideStatusBar) "Sun, 6 Dec  •  07:00  •  88%" else "Sunday, 6 December",
+                                fontSize = 10.sp,
+                                fontFamily = previewFont,
+                                color = Color.White.copy(alpha = 0.8f),
+                            )
                         }
                     }
-                }
-                if (config.minimalShowDate && config.minimalClockStyle != MinimalClockStyle.EDITORIAL) {
-                    Text(
-                        text = if (config.minimalShowTodayInfo || config.hideStatusBar) "Sun, 6 Dec  •  07:00  •  88%" else "Sunday, 6 December",
-                        fontSize = 10.sp,
-                        fontFamily = previewFont,
-                        color = Color.White.copy(alpha = 0.8f),
-                    )
                 }
                 Spacer(Modifier.height(6.dp))
                 Column(
