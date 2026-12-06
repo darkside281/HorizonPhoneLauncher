@@ -347,7 +347,7 @@ fun MinimalHomeScreen(
         }.getOrNull()
     }
 
-    val iconSizeDp = (38f * config.homeIconScalePercent.coerceIn(70, 125) / 100f).dp
+    val iconSizeDp = (38f * config.minimalIconScalePercent.coerceIn(70, 125) / 100f).dp
     val scrimAlpha = (config.minimalScrimPercent.coerceIn(0, 85) / 100f)
     val colAlignment = when (config.minimalAlignment) {
         MinimalAlignment.LEFT -> Alignment.Start

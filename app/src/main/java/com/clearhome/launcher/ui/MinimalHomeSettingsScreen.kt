@@ -473,6 +473,16 @@ fun MinimalHomeSettingsScreen(
                                     labelOf = { it.displayName },
                                     onSelect = { sp -> viewModel.updateConfig { it.copy(minimalRowSpacing = sp) } },
                                 )
+                                if (config.minimalShowIcons) {
+                                    HorizontalDivider()
+                                    MinimalSliderRow(
+                                        label = "App Icon Size",
+                                        value = config.minimalIconScalePercent.coerceIn(70, 125),
+                                        range = 70..125,
+                                        suffix = "%",
+                                        onValueChange = { pct -> viewModel.updateConfig { it.copy(minimalIconScalePercent = pct) } },
+                                    )
+                                }
                                 HorizontalDivider()
                                 MinimalSliderRow(
                                     label = "Background Overlay Darkness",
@@ -752,10 +762,11 @@ private fun MinimalLivePreviewCard(config: LauncherConfig) {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
+                            val previewIconDp = (14f * config.minimalIconScalePercent.coerceIn(70, 125) / 100f).dp
                             if (config.minimalShowIcons && config.minimalAlignment != MinimalAlignment.RIGHT) {
                                 Box(
                                     modifier = Modifier
-                                        .size(14.dp)
+                                        .size(previewIconDp)
                                         .clip(RoundedCornerShape(4.dp))
                                         .background(dotColor),
                                 )
@@ -769,7 +780,7 @@ private fun MinimalLivePreviewCard(config: LauncherConfig) {
                             if (config.minimalShowIcons && config.minimalAlignment == MinimalAlignment.RIGHT) {
                                 Box(
                                     modifier = Modifier
-                                        .size(14.dp)
+                                        .size(previewIconDp)
                                         .clip(RoundedCornerShape(4.dp))
                                         .background(dotColor),
                                 )
