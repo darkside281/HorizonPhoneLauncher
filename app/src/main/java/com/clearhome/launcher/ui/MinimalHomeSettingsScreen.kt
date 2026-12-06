@@ -261,6 +261,13 @@ fun MinimalHomeSettingsScreen(
                 item {
                     MinimalSettingsCard(title = "Controls & Readability") {
                         MinimalSwitchRow(
+                            title = "Embedded Notifications & Inline Reply",
+                            subtitle = "Read and reply to messages right under your favorites (requires Notification Access)",
+                            checked = config.minimalShowEmbeddedNotifications,
+                            onCheckedChange = { on -> viewModel.updateConfig { it.copy(minimalShowEmbeddedNotifications = on) } },
+                        )
+                        HorizontalDivider()
+                        MinimalSwitchRow(
                             title = "Show Bottom Search & Settings Bar",
                             subtitle = "When hidden, long-press empty space for Settings or swipe up for Drawer",
                             checked = config.minimalShowBottomBar,

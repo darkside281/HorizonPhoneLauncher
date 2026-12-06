@@ -31,6 +31,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DoNotDisturbOn
@@ -48,6 +49,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -63,10 +66,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -83,18 +89,24 @@ import androidx.compose.ui.unit.sp
 import com.clearhome.launcher.model.AppEntry
 import com.clearhome.launcher.model.BadgeStyle
 import com.clearhome.launcher.model.DockItem
+import com.clearhome.launcher.model.GestureAction
 import com.clearhome.launcher.model.HomeItem
+import com.clearhome.launcher.model.HomeLayoutMode
 import com.clearhome.launcher.model.IconShapeStyle
 import com.clearhome.launcher.model.MinimalAlignment
 import com.clearhome.launcher.model.MinimalClockFormat
 import com.clearhome.launcher.model.MinimalScrubberSide
 import com.clearhome.launcher.model.MinimalVerticalPosition
+import com.clearhome.launcher.service.EmbeddedNotificationItem
 import com.clearhome.launcher.ui.components.toComposeShape
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.roundToInt
 
 /**
@@ -112,15 +124,21 @@ fun MinimalHomeScreen(
     val appsByKey by viewModel.appsByKey.collectAsState()
     val workState by viewModel.workProfileState.collectAsState()
     val badgeCounts by viewModel.badgeCounts.collectAsState()
+    val embeddedNotifications by viewModel.embeddedNotifications.collectAsState()
 
     val effectiveBadgeStyle = if (config.focusModeEnabled && config.focusModeHideBadges) {
         BadgeStyle.OFF
     } else config.badgeStyle
 
     var showingAllApps by remember { mutableStateOf(false) }
+    var quickSearchOpen by remember { mutableStateOf(false) }
+    var quickSearchQuery by remember { mutableStateOf("") }
     var scrubbingLetter by remember { mutableStateOf<String?>(null) }
+    var scrubTouchY by remember { mutableStateOf<Float?>(null) }
+    var expandedNotifKey by remember { mutableStateOf<String?>(null) }
     var menuApp by remember { mutableStateOf<AppEntry?>(null) }
     var currentTimeMillis by remember { mutableStateOf(System.currentTimeMillis()) }
+    val searchFocusRequester = remember { FocusRequester() }
 
     val listState = rememberLazyListState()
     val favoritesListState = rememberLazyListState()
@@ -130,12 +148,24 @@ fun MinimalHomeScreen(
     val homeReturnNonce by viewModel.homeReturnNonce.collectAsState()
     var handledReturnNonce by remember { mutableStateOf(homeReturnNonce) }
 
-    // Pressing Home button while browsing All Apps returns cleanly to Favorites
+    // Pressing Home button while browsing All Apps or Quick Search returns cleanly to Favorites
     LaunchedEffect(homeReturnNonce) {
         if (homeReturnNonce != handledReturnNonce) {
             handledReturnNonce = homeReturnNonce
             showingAllApps = false
+            quickSearchOpen = false
+            quickSearchQuery = ""
             scrubbingLetter = null
+            scrubTouchY = null
+        }
+    }
+
+    LaunchedEffect(quickSearchOpen) {
+        if (quickSearchOpen) {
+            delay(80L)
+            runCatching { searchFocusRequester.requestFocus() }
+        } else {
+            quickSearchQuery = ""
         }
     }
 
@@ -199,10 +229,13 @@ fun MinimalHomeScreen(
         }
     }
 
-    // Pressing Back while browsing all apps returns cleanly to Favorites
-    BackHandler(enabled = showingAllApps) {
+    // Pressing Back while browsing all apps or Quick Search returns cleanly to Favorites
+    BackHandler(enabled = showingAllApps || quickSearchOpen) {
         showingAllApps = false
+        quickSearchOpen = false
+        quickSearchQuery = ""
         scrubbingLetter = null
+        scrubTouchY = null
     }
 
     // Use dedicated Minimal List favorites if configured; otherwise fall back to Dock + Page 0
@@ -268,16 +301,22 @@ fun MinimalHomeScreen(
 
     @Composable
     fun AlphabetScrubberRail() {
+        val isLeftRail = config.minimalScrubberSide == MinimalScrubberSide.LEFT
+        val waveRadiusPx = with(density) { 96.dp.toPx() }
+        val maxWaveShiftPx = with(density) { 26.dp.toPx() }
+
         BoxWithConstraints(
             modifier = Modifier
-                .width(34.dp)
+                .width(38.dp)
                 .fillMaxHeight()
-                .padding(vertical = 56.dp, horizontal = 2.dp),
+                .padding(vertical = 52.dp, horizontal = 2.dp),
         ) {
             val railHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
 
             fun handleRailTouch(yPx: Float) {
                 if (availableLetters.isEmpty()) return
+                scrubTouchY = yPx.coerceIn(0f, railHeightPx)
+                quickSearchOpen = false
                 val idx = ((yPx / railHeightPx) * (availableLetters.size - 1))
                     .roundToInt()
                     .coerceIn(0, availableLetters.size - 1)
@@ -306,6 +345,7 @@ fun MinimalHomeScreen(
                         detectTapGestures { offset ->
                             handleRailTouch(offset.y)
                             scrubbingLetter = null
+                            scrubTouchY = null
                         }
                     }
                     .pointerInput(availableLetters, railHeightPx) {
@@ -315,20 +355,41 @@ fun MinimalHomeScreen(
                                 change.consume()
                                 handleRailTouch(change.position.y)
                             },
-                            onDragEnd = { scrubbingLetter = null },
-                            onDragCancel = { scrubbingLetter = null },
+                            onDragEnd = {
+                                scrubbingLetter = null
+                                scrubTouchY = null
+                            },
+                            onDragCancel = {
+                                scrubbingLetter = null
+                                scrubTouchY = null
+                            },
                         )
                     },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.SpaceEvenly,
             ) {
-                availableLetters.forEach { letter ->
+                val count = availableLetters.size.coerceAtLeast(1)
+                availableLetters.forEachIndexed { idx, letter ->
                     val active = scrubbingLetter == letter
+                    val itemCenterY = if (count <= 1) railHeightPx / 2f else (idx.toFloat() / (count - 1)) * railHeightPx
+                    val touchY = scrubTouchY
+                    val wave = if (touchY != null) {
+                        val dist = abs(itemCenterY - touchY)
+                        if (dist < waveRadiusPx) cos((dist / waveRadiusPx) * (PI / 2.0)).toFloat().coerceIn(0f, 1f) else 0f
+                    } else 0f
+                    val shiftX = (if (isLeftRail) 1f else -1f) * wave * maxWaveShiftPx
+                    val scale = 1f + wave * 0.55f
+
                     Text(
                         text = letter,
-                        fontSize = if (active) 14.sp else 11.sp,
-                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                        color = if (active) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.78f),
+                        fontSize = 11.sp,
+                        fontWeight = if (active || wave > 0.5f) FontWeight.Bold else FontWeight.Medium,
+                        color = if (active) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = (0.72f + wave * 0.28f).coerceAtMost(1f)),
+                        modifier = Modifier.graphicsLayer {
+                            translationX = shiftX
+                            scaleX = scale
+                            scaleY = scale
+                        },
                     )
                 }
             }
@@ -482,37 +543,117 @@ fun MinimalHomeScreen(
                         horizontalAlignment = colAlignment,
                     ) {
                         items(favoriteApps, key = { it.key }) { app ->
-                            MinimalAppRow(
-                                entry = app,
-                                iconSizeDp = iconSizeDp,
-                                iconShape = config.iconShape,
-                                showIcon = config.minimalShowIcons,
-                                textSizeSp = config.minimalTextSize.sp,
-                                alignment = config.minimalAlignment,
-                                isDimmed = app.isWorkProfile && workState.isWorkProfilePaused,
-                                badgeCount = badgeCounts[app.badgeKey] ?: 0,
-                                badgeStyle = effectiveBadgeStyle,
-                                onClick = { viewModel.launchApp(app) },
-                                onLongClick = { menuApp = app },
-                            )
+                            val appNotifs = if (config.minimalShowEmbeddedNotifications && !(config.focusModeEnabled && config.focusModeHideBadges)) {
+                                embeddedNotifications[app.badgeKey].orEmpty()
+                            } else emptyList()
+
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = colAlignment,
+                            ) {
+                                MinimalAppRow(
+                                    entry = app,
+                                    iconSizeDp = iconSizeDp,
+                                    iconShape = config.iconShape,
+                                    showIcon = config.minimalShowIcons,
+                                    textSizeSp = config.minimalTextSize.sp,
+                                    alignment = config.minimalAlignment,
+                                    isDimmed = app.isWorkProfile && workState.isWorkProfilePaused,
+                                    badgeCount = badgeCounts[app.badgeKey] ?: 0,
+                                    badgeStyle = effectiveBadgeStyle,
+                                    onClick = { viewModel.launchApp(app) },
+                                    onLongClick = { menuApp = app },
+                                )
+                                appNotifs.forEach { notif ->
+                                    EmbeddedNotificationCard(
+                                        item = notif,
+                                        expanded = expandedNotifKey == notif.key,
+                                        onToggleExpand = {
+                                            expandedNotifKey = if (expandedNotifKey == notif.key) null else notif.key
+                                        },
+                                        onReply = { text ->
+                                            if (viewModel.replyToNotification(notif.key, text)) {
+                                                expandedNotifKey = null
+                                            }
+                                        },
+                                        onDismiss = {
+                                            viewModel.dismissNotification(notif.key)
+                                            if (expandedNotifKey == notif.key) expandedNotifKey = null
+                                        },
+                                        onOpenApp = { viewModel.launchApp(app) },
+                                    )
+                                }
+                            }
                         }
                     }
                 } else {
-                    // Full Alphabetical Scrollable App List (triggered by touching the A–Z edge scrubber)
+                    // Full Alphabetical Scrollable App List + inline Quick Search (apps + quick actions)
+                    val q = quickSearchQuery.trim()
+                    val quickActions = remember(config.focusModeEnabled, workState.hasWorkProfile, workState.isWorkProfilePaused) {
+                        buildList<Pair<String, () -> Unit>> {
+                            add("Horizon Settings" to { viewModel.openSettings() })
+                            add("Wallpaper & Style" to { viewModel.openWallpaperPicker() })
+                            add((if (config.focusModeEnabled) "Turn Off Focus Mode" else "Turn On Focus Mode") to { viewModel.toggleFocusMode() })
+                            if (workState.hasWorkProfile) {
+                                add((if (workState.isWorkProfilePaused) "Turn On Work Profile" else "Pause Work Profile") to { viewModel.toggleWorkProfile() })
+                            }
+                            add("Switch to Classic Grid" to { viewModel.updateConfig { it.copy(homeLayoutMode = HomeLayoutMode.CLASSIC_GRID) } })
+                            add("Lock Screen" to { viewModel.executeGesture(GestureAction.LockScreen) })
+                        }
+                    }
+                    val matchingActions = remember(quickActions, q) {
+                        if (q.isBlank()) emptyList()
+                        else quickActions.filter { (label, _) -> label.contains(q, ignoreCase = true) }
+                    }
+                    val filteredAllApps = remember(visibleApps, q) {
+                        if (q.isBlank()) visibleApps
+                        else visibleApps.filter {
+                            it.label.contains(q, ignoreCase = true) ||
+                                it.packageName.contains(q, ignoreCase = true)
+                        }
+                    }
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 12.dp, bottom = 8.dp),
+                            .padding(top = 10.dp, bottom = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Text(
-                            text = "All Apps",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White,
+                        OutlinedTextField(
+                            value = quickSearchQuery,
+                            onValueChange = { quickSearchQuery = it },
+                            placeholder = { Text("Search apps & quick actions...", color = Color.White.copy(alpha = 0.65f)) },
+                            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = Color.White.copy(alpha = 0.8f)) },
+                            trailingIcon = {
+                                if (quickSearchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { quickSearchQuery = "" }) {
+                                        Icon(Icons.Default.Close, contentDescription = "Clear", tint = Color.White)
+                                    }
+                                }
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(24.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White,
+                                focusedBorderColor = Color.White.copy(alpha = 0.55f),
+                                unfocusedBorderColor = Color.White.copy(alpha = 0.25f),
+                                focusedContainerColor = Color.White.copy(alpha = 0.12f),
+                                unfocusedContainerColor = Color.White.copy(alpha = 0.08f),
+                                cursorColor = Color.White,
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .focusRequester(searchFocusRequester),
                         )
-                        IconButton(onClick = { showingAllApps = false }) {
+                        IconButton(
+                            onClick = {
+                                showingAllApps = false
+                                quickSearchOpen = false
+                                quickSearchQuery = ""
+                            },
+                        ) {
                             Icon(Icons.Default.Close, contentDescription = "Back to Favorites", tint = Color.White)
                         }
                     }
@@ -526,7 +667,40 @@ fun MinimalHomeScreen(
                         contentPadding = PaddingValues(bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        items(visibleApps, key = { it.key }) { app ->
+                        if (matchingActions.isNotEmpty()) {
+                            item {
+                                Text(
+                                    text = "Quick Actions",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
+                            }
+                            items(matchingActions, key = { "qa_${it.first}" }) { (label, action) ->
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable {
+                                            showingAllApps = false
+                                            quickSearchOpen = false
+                                            quickSearchQuery = ""
+                                            action()
+                                        },
+                                    color = Color.White.copy(alpha = 0.12f),
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                    )
+                                }
+                            }
+                        }
+
+                        items(filteredAllApps, key = { it.key }) { app ->
                             MinimalAppRow(
                                 entry = app,
                                 iconSizeDp = iconSizeDp,
@@ -539,6 +713,8 @@ fun MinimalHomeScreen(
                                 badgeStyle = effectiveBadgeStyle,
                                 onClick = {
                                     showingAllApps = false
+                                    quickSearchOpen = false
+                                    quickSearchQuery = ""
                                     viewModel.launchApp(app)
                                 },
                                 onLongClick = { menuApp = app },
@@ -560,7 +736,10 @@ fun MinimalHomeScreen(
                             Surface(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(22.dp))
-                                    .clickable { viewModel.openDrawer(focusSearch = true) },
+                                    .clickable {
+                                        showingAllApps = true
+                                        quickSearchOpen = true
+                                    },
                                 color = Color.White.copy(alpha = 0.16f),
                             ) {
                                 Row(
@@ -771,6 +950,120 @@ private fun MinimalAppRow(
 
         if (showIcon && alignment == MinimalAlignment.RIGHT) {
             MinimalAppIconBox(bitmap = bitmap, label = entry.label, iconSizeDp = iconSizeDp, clipShape = clipShape)
+        }
+    }
+}
+
+@Composable
+private fun EmbeddedNotificationCard(
+    item: EmbeddedNotificationItem,
+    expanded: Boolean,
+    onToggleExpand: () -> Unit,
+    onReply: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onOpenApp: () -> Unit,
+) {
+    var replyDraft by remember(item.key) { mutableStateOf("") }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 8.dp, top = 2.dp, bottom = 4.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable { onToggleExpand() },
+        shape = RoundedCornerShape(14.dp),
+        color = Color.White.copy(alpha = if (expanded) 0.18f else 0.12f),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    if (item.title.isNotBlank()) {
+                        Text(
+                            text = item.title,
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (item.text.isNotBlank()) {
+                        Text(
+                            text = item.text,
+                            color = Color.White.copy(alpha = 0.85f),
+                            fontSize = 12.sp,
+                            maxLines = if (expanded) 4 else 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(26.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Dismiss notification",
+                        tint = Color.White.copy(alpha = 0.7f),
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
+            }
+
+            if (expanded) {
+                if (item.hasReply) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        OutlinedTextField(
+                            value = replyDraft,
+                            onValueChange = { replyDraft = it },
+                            placeholder = { Text(item.replyLabel, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(18.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White,
+                                focusedBorderColor = Color.White.copy(alpha = 0.55f),
+                                unfocusedBorderColor = Color.White.copy(alpha = 0.25f),
+                                cursorColor = Color.White,
+                            ),
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(
+                            onClick = {
+                                if (replyDraft.isNotBlank()) {
+                                    onReply(replyDraft)
+                                    replyDraft = ""
+                                }
+                            },
+                            enabled = replyDraft.isNotBlank(),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Send,
+                                contentDescription = "Send reply",
+                                tint = if (replyDraft.isNotBlank()) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.4f),
+                            )
+                        }
+                    }
+                } else {
+                    TextButton(
+                        onClick = onOpenApp,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    ) {
+                        Text("Open App", color = Color.White, fontSize = 12.sp)
+                    }
+                }
+            }
         }
     }
 }

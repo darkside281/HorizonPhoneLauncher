@@ -83,6 +83,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     val allApps: StateFlow<List<AppEntry>> = appRepository.apps
     val workProfileState: StateFlow<WorkProfileState> = appRepository.workProfileState
     val badgeCounts: StateFlow<Map<String, Int>> = ClearHomeNotificationListener.badgeCounts
+    val embeddedNotifications = ClearHomeNotificationListener.embeddedNotifications
+
+    fun replyToNotification(notificationKey: String, replyText: String): Boolean {
+        val ok = ClearHomeNotificationListener.sendDirectReply(getApplication(), notificationKey, replyText)
+        showMessage(if (ok) "Reply sent" else "Could not send reply")
+        return ok
+    }
+
+    fun dismissNotification(notificationKey: String) {
+        ClearHomeNotificationListener.dismissNotification(notificationKey)
+    }
 
     val appsByKey: StateFlow<Map<String, AppEntry>> = allApps
         .map { list -> list.associateBy { it.key } }
