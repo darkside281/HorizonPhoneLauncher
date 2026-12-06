@@ -107,6 +107,7 @@ import com.clearhome.launcher.model.HomeLayoutMode
 import com.clearhome.launcher.model.IconShapeStyle
 import com.clearhome.launcher.model.MinimalAlignment
 import com.clearhome.launcher.model.MinimalClockFormat
+import com.clearhome.launcher.model.MinimalClockStyle
 import com.clearhome.launcher.model.MinimalClockWeight
 import com.clearhome.launcher.model.MinimalFontStyle
 import com.clearhome.launcher.model.MinimalScrubberSide
@@ -307,6 +308,18 @@ fun MinimalHomeScreen(
         val pattern = if (use24Hour) "HH:mm" else "h:mm a"
         SimpleDateFormat(pattern, Locale.getDefault()).format(Date(currentTimeMillis))
     }
+    val hourStr = remember(currentTimeMillis, use24Hour) {
+        SimpleDateFormat(if (use24Hour) "HH" else "hh", Locale.getDefault()).format(Date(currentTimeMillis))
+    }
+    val minuteStr = remember(currentTimeMillis) {
+        SimpleDateFormat("mm", Locale.getDefault()).format(Date(currentTimeMillis))
+    }
+    val shortDayUpper = remember(currentTimeMillis) {
+        SimpleDateFormat("EEE", Locale.getDefault()).format(Date(currentTimeMillis)).uppercase(Locale.getDefault())
+    }
+    val shortDateUpper = remember(currentTimeMillis) {
+        SimpleDateFormat("MMM dd", Locale.getDefault()).format(Date(currentTimeMillis)).uppercase(Locale.getDefault())
+    }
     val dateStr = remember(currentTimeMillis) {
         SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(Date(currentTimeMillis))
     }
@@ -502,21 +515,26 @@ fun MinimalHomeScreen(
                 horizontalAlignment = colAlignment,
             ) {
                 if (!showingAllApps) {
-                    if (config.minimalShowClock || config.minimalShowDate || config.minimalShowTodayInfo) {
-                        Spacer(modifier = Modifier.height(24.dp))
+                    val showBatteryLine = config.minimalShowTodayInfo || config.hideStatusBar
+                    if (config.minimalShowClock || config.minimalShowDate || showBatteryLine) {
+                        Spacer(modifier = Modifier.height(if (config.hideStatusBar) 16.dp else 24.dp))
                         if (config.minimalShowClock) {
-                            Text(
-                                text = timeStr,
-                                fontSize = config.minimalClockSize.sp.sp,
-                                fontWeight = clockWeight,
+                            MinimalCustomClockHeader(
+                                style = config.minimalClockStyle,
+                                timeStr = timeStr,
+                                hourStr = hourStr,
+                                minuteStr = minuteStr,
+                                shortDayUpper = shortDayUpper,
+                                shortDateUpper = shortDateUpper,
+                                batteryPct = if (showBatteryLine) batteryPct else null,
+                                clockSp = config.minimalClockSize.sp,
+                                clockWeight = clockWeight,
                                 fontFamily = fontFamily,
-                                color = Color.White,
-                                style = MaterialTheme.typography.displayMedium.copy(
-                                    shadow = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 2f), 6f)
-                                ),
+                                alignment = config.minimalAlignment,
                             )
                         }
-                        if (config.minimalShowDate) {
+                        if (config.minimalShowDate && config.minimalClockStyle != MinimalClockStyle.EDITORIAL) {
+                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = dateStr,
                                 fontFamily = fontFamily,
@@ -526,7 +544,7 @@ fun MinimalHomeScreen(
                                 ),
                             )
                         }
-                        if (config.minimalShowTodayInfo && (nextAlarmStr != null || batteryPct != null)) {
+                        if (showBatteryLine && (nextAlarmStr != null || (batteryPct != null && config.minimalClockStyle != MinimalClockStyle.EDITORIAL))) {
                             Spacer(modifier = Modifier.height(4.dp))
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -547,11 +565,11 @@ fun MinimalHomeScreen(
                                             text = nextAlarmStr,
                                             fontSize = 12.sp,
                                             fontFamily = fontFamily,
-                                            color = Color.White.copy(alpha = 0.8f),
+                                            color = Color.White.copy(alpha = 0.82f),
                                         )
                                     }
                                 }
-                                if (batteryPct != null) {
+                                if (batteryPct != null && config.minimalClockStyle != MinimalClockStyle.EDITORIAL) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -566,7 +584,7 @@ fun MinimalHomeScreen(
                                             text = "$batteryPct%",
                                             fontSize = 12.sp,
                                             fontFamily = fontFamily,
-                                            color = Color.White.copy(alpha = 0.8f),
+                                            color = Color.White.copy(alpha = 0.82f),
                                         )
                                     }
                                 }
@@ -1155,6 +1173,137 @@ private fun MinimalAppRow(
 
         if (showIcon && alignment == MinimalAlignment.RIGHT) {
             MinimalAppIconBox(bitmap = bitmap, label = entry.label, iconSizeDp = iconSizeDp, clipShape = clipShape)
+        }
+    }
+}
+
+@Composable
+private fun MinimalCustomClockHeader(
+    style: MinimalClockStyle,
+    timeStr: String,
+    hourStr: String,
+    minuteStr: String,
+    shortDayUpper: String,
+    shortDateUpper: String,
+    batteryPct: Int?,
+    clockSp: Int,
+    clockWeight: FontWeight,
+    fontFamily: FontFamily,
+    alignment: MinimalAlignment,
+) {
+    val shadow = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 2f), 6f)
+    when (style) {
+        MinimalClockStyle.CLASSIC -> {
+            Text(
+                text = timeStr,
+                fontSize = clockSp.sp,
+                fontWeight = clockWeight,
+                fontFamily = fontFamily,
+                color = Color.White,
+                style = MaterialTheme.typography.displayMedium.copy(shadow = shadow),
+            )
+        }
+
+        MinimalClockStyle.DUAL_TONE -> {
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = hourStr,
+                    fontSize = (clockSp * 1.18f).sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = fontFamily,
+                    letterSpacing = (-1.5).sp,
+                    color = Color.White,
+                    style = MaterialTheme.typography.displayMedium.copy(shadow = shadow),
+                )
+                Text(
+                    text = minuteStr,
+                    fontSize = (clockSp * 1.18f).sp,
+                    fontWeight = FontWeight.Light,
+                    fontFamily = fontFamily,
+                    letterSpacing = (-1.5).sp,
+                    color = Color.White.copy(alpha = 0.58f),
+                    style = MaterialTheme.typography.displayMedium.copy(shadow = shadow),
+                )
+            }
+        }
+
+        MinimalClockStyle.EDITORIAL -> {
+            val boxAlign = when (alignment) {
+                MinimalAlignment.LEFT -> Alignment.CenterStart
+                MinimalAlignment.CENTER -> Alignment.Center
+                MinimalAlignment.RIGHT -> Alignment.CenterEnd
+            }
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = boxAlign,
+            ) {
+                Text(
+                    text = shortDayUpper,
+                    fontSize = (clockSp * 1.45f).sp,
+                    fontWeight = FontWeight.Thin,
+                    fontFamily = fontFamily,
+                    letterSpacing = 6.sp,
+                    color = Color.White.copy(alpha = 0.34f),
+                    maxLines = 1,
+                )
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color.Black.copy(alpha = 0.42f),
+                ) {
+                    val infoLine = buildString {
+                        append(timeStr)
+                        append("   ")
+                        append(shortDateUpper)
+                        if (batteryPct != null) {
+                            append("   ")
+                            append("$batteryPct%")
+                        }
+                    }
+                    Text(
+                        text = infoLine,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = fontFamily,
+                        letterSpacing = 1.5.sp,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+            }
+        }
+
+        MinimalClockStyle.STACKED -> {
+            val colAlign = when (alignment) {
+                MinimalAlignment.LEFT -> Alignment.Start
+                MinimalAlignment.CENTER -> Alignment.CenterHorizontally
+                MinimalAlignment.RIGHT -> Alignment.End
+            }
+            Column(
+                horizontalAlignment = colAlign,
+                verticalArrangement = Arrangement.spacedBy((-8).dp),
+            ) {
+                Text(
+                    text = hourStr,
+                    fontSize = (clockSp * 1.1f).sp,
+                    fontWeight = clockWeight,
+                    fontFamily = fontFamily,
+                    letterSpacing = 4.sp,
+                    color = Color.White,
+                    style = MaterialTheme.typography.displayMedium.copy(shadow = shadow),
+                )
+                Text(
+                    text = minuteStr,
+                    fontSize = (clockSp * 1.1f).sp,
+                    fontWeight = clockWeight,
+                    fontFamily = fontFamily,
+                    letterSpacing = 4.sp,
+                    color = Color.White.copy(alpha = 0.85f),
+                    style = MaterialTheme.typography.displayMedium.copy(shadow = shadow),
+                )
+            }
         }
     }
 }

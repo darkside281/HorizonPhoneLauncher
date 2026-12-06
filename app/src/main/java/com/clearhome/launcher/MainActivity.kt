@@ -31,6 +31,8 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.clearhome.launcher.model.StatusBarIconMode
 import com.clearhome.launcher.model.ThemeMode
 import androidx.compose.foundation.layout.fillMaxSize
@@ -175,6 +177,16 @@ class MainActivity : ComponentActivity() {
                 val controller = WindowCompat.getInsetsController(window, window.decorView)
                 controller.isAppearanceLightStatusBars = useDarkIcons
                 controller.isAppearanceLightNavigationBars = useDarkIcons
+            }
+            val isSettingsOpenForBars by viewModel.isSettingsOpen.collectAsState()
+            LaunchedEffect(launcherConfig.hideStatusBar, isSettingsOpenForBars) {
+                val controller = WindowCompat.getInsetsController(window, window.decorView)
+                controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                if (launcherConfig.hideStatusBar && !isSettingsOpenForBars) {
+                    controller.hide(WindowInsetsCompat.Type.statusBars())
+                } else {
+                    controller.show(WindowInsetsCompat.Type.statusBars())
+                }
             }
             LaunchedEffect(launcherConfig.lockHomeRotation) {
                 requestedOrientation = if (launcherConfig.lockHomeRotation) {

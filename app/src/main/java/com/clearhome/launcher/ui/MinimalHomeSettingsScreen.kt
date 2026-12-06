@@ -69,6 +69,7 @@ import com.clearhome.launcher.model.LauncherConfig
 import com.clearhome.launcher.model.MinimalAlignment
 import com.clearhome.launcher.model.MinimalClockFormat
 import com.clearhome.launcher.model.MinimalClockSize
+import com.clearhome.launcher.model.MinimalClockStyle
 import com.clearhome.launcher.model.MinimalClockWeight
 import com.clearhome.launcher.model.MinimalFontStyle
 import com.clearhome.launcher.model.MinimalRowSpacing
@@ -206,6 +207,13 @@ fun MinimalHomeSettingsScreen(
                         if (config.minimalShowClock) {
                             HorizontalDivider()
                             MinimalChoiceRow(
+                                label = "Clock Style",
+                                options = MinimalClockStyle.entries,
+                                selected = config.minimalClockStyle,
+                                labelOf = { it.displayName },
+                                onSelect = { st -> viewModel.updateConfig { it.copy(minimalClockStyle = st) } },
+                            )
+                            MinimalChoiceRow(
                                 label = "Clock Format",
                                 options = MinimalClockFormat.entries,
                                 selected = config.minimalClockFormat,
@@ -284,6 +292,13 @@ fun MinimalHomeSettingsScreen(
                 // Controls & Readability
                 item {
                     MinimalSettingsCard(title = "Controls & Readability") {
+                        MinimalSwitchRow(
+                            title = "Hide Status Bar",
+                            subtitle = "Full-screen clean look — automatically shows battery % under your clock (swipe down from top to peek)",
+                            checked = config.hideStatusBar,
+                            onCheckedChange = { hide -> viewModel.updateConfig { it.copy(hideStatusBar = hide) } },
+                        )
+                        HorizontalDivider()
                         MinimalSwitchRow(
                             title = "Auto-Hiding Media Card",
                             subtitle = "Shows playback controls below the clock only while music or podcasts play",
@@ -401,17 +416,42 @@ private fun MinimalLivePreviewCard(config: LauncherConfig) {
                 horizontalAlignment = colAlign,
             ) {
                 if (config.minimalShowClock) {
-                    Text(
-                        text = if (config.minimalClockFormat == MinimalClockFormat.H12) "9:41 AM" else "09:41",
-                        fontSize = (config.minimalClockSize.sp * 0.42f).sp,
-                        fontWeight = previewClockWeight,
-                        fontFamily = previewFont,
-                        color = Color.White,
-                    )
+                    val timeLabel = if (config.minimalClockFormat == MinimalClockFormat.H12) "9:41 AM" else "09:41"
+                    when (config.minimalClockStyle) {
+                        MinimalClockStyle.CLASSIC -> {
+                            Text(
+                                text = timeLabel,
+                                fontSize = (config.minimalClockSize.sp * 0.42f).sp,
+                                fontWeight = previewClockWeight,
+                                fontFamily = previewFont,
+                                color = Color.White,
+                            )
+                        }
+                        MinimalClockStyle.DUAL_TONE -> {
+                            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text("09", fontSize = (config.minimalClockSize.sp * 0.46f).sp, fontWeight = FontWeight.SemiBold, fontFamily = previewFont, color = Color.White)
+                                Text("41", fontSize = (config.minimalClockSize.sp * 0.46f).sp, fontWeight = FontWeight.Light, fontFamily = previewFont, color = Color.White.copy(alpha = 0.55f))
+                            }
+                        }
+                        MinimalClockStyle.EDITORIAL -> {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text("SUN", fontSize = 26.sp, fontWeight = FontWeight.Thin, fontFamily = previewFont, letterSpacing = 3.sp, color = Color.White.copy(alpha = 0.35f))
+                                Surface(shape = RoundedCornerShape(4.dp), color = Color.Black.copy(alpha = 0.45f)) {
+                                    Text("$timeLabel  DEC 06  88%", fontSize = 8.sp, fontFamily = previewFont, color = Color.White, modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp))
+                                }
+                            }
+                        }
+                        MinimalClockStyle.STACKED -> {
+                            Column(horizontalAlignment = colAlign, verticalArrangement = Arrangement.spacedBy((-4).dp)) {
+                                Text("09", fontSize = (config.minimalClockSize.sp * 0.38f).sp, fontWeight = previewClockWeight, fontFamily = previewFont, color = Color.White)
+                                Text("41", fontSize = (config.minimalClockSize.sp * 0.38f).sp, fontWeight = previewClockWeight, fontFamily = previewFont, color = Color.White.copy(alpha = 0.85f))
+                            }
+                        }
+                    }
                 }
-                if (config.minimalShowDate) {
+                if (config.minimalShowDate && config.minimalClockStyle != MinimalClockStyle.EDITORIAL) {
                     Text(
-                        text = if (config.minimalShowTodayInfo) "Sun, 6 Dec  •  07:00  •  88%" else "Sunday, 6 December",
+                        text = if (config.minimalShowTodayInfo || config.hideStatusBar) "Sun, 6 Dec  •  07:00  •  88%" else "Sunday, 6 December",
                         fontSize = 10.sp,
                         fontFamily = previewFont,
                         color = Color.White.copy(alpha = 0.8f),

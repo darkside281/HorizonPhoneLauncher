@@ -187,6 +187,14 @@ enum class MinimalClockWeight(val displayName: String) {
 }
 
 @Serializable
+enum class MinimalClockStyle(val displayName: String) {
+    CLASSIC("Classic"),
+    DUAL_TONE("Dual-Tone"),
+    EDITORIAL("Editorial"),
+    STACKED("Stacked"),
+}
+
+@Serializable
 enum class IconShapeStyle(val displayName: String) {
     ROUNDED_SQUARE("Rounded Square"),
     SQUIRCLE("Squircle"),
@@ -468,6 +476,8 @@ data class LauncherConfig(
     val minimalShowTodayInfo: Boolean = true,
     val minimalFontStyle: MinimalFontStyle = MinimalFontStyle.DEFAULT,
     val minimalClockWeight: MinimalClockWeight = MinimalClockWeight.LIGHT,
+    val minimalClockStyle: MinimalClockStyle = MinimalClockStyle.CLASSIC,
+    val hideStatusBar: Boolean = false,
     val minimalScrimPercent: Int = 35,
     val showWorkProfileHomePill: Boolean = false,
     val updateCheckMode: UpdateCheckMode = UpdateCheckMode.WEEKLY,

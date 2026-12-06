@@ -1098,6 +1098,12 @@ fun SettingsScreen(
                                             homeChoiceDialog = "statusBarMode"
                                         },
                                     )
+                                    SettingsSwitchRow(
+                                        title = "Hide Status Bar on Home",
+                                        subtitle = "Full-screen Home Screen (swipe down from top edge to peek)",
+                                        checked = config.hideStatusBar,
+                                        onCheckedChange = { hide -> viewModel.updateConfig { it.copy(hideStatusBar = hide) } },
+                                    )
                                     HorizontalDivider()
                                     SettingsActionRow(
                                         title = "App Drawer Background",
