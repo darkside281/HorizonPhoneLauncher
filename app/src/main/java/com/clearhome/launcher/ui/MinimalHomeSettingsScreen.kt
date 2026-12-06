@@ -1,0 +1,693 @@
+package com.clearhome.launcher.ui
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.clearhome.launcher.data.AppRepository
+import com.clearhome.launcher.model.DockItem
+import com.clearhome.launcher.model.HomeItem
+import com.clearhome.launcher.model.HomeLayoutMode
+import com.clearhome.launcher.model.LauncherConfig
+import com.clearhome.launcher.model.MinimalAlignment
+import com.clearhome.launcher.model.MinimalClockFormat
+import com.clearhome.launcher.model.MinimalClockSize
+import com.clearhome.launcher.model.MinimalRowSpacing
+import com.clearhome.launcher.model.MinimalScrubberSide
+import com.clearhome.launcher.model.MinimalTextSize
+import com.clearhome.launcher.model.MinimalVerticalPosition
+import kotlin.math.roundToInt
+
+/**
+ * Dedicated settings page for Minimal List Home, with a pinned live preview at the top
+ * and independent Favorites management, Clock/Date, one-handed layout, and readability controls.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MinimalHomeSettingsScreen(
+    viewModel: LauncherViewModel,
+    onBack: () -> Unit,
+    onSwitchedToClassicGrid: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val config by viewModel.config.collectAsState()
+    val allApps by viewModel.allApps.collectAsState()
+    val appsByKey by viewModel.appsByKey.collectAsState()
+    var showFavoritesDialog by remember { mutableStateOf(false) }
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        topBar = {
+            TopAppBar(
+                title = { Text("Minimal List Home") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+            )
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        ) {
+            // Pinned Live Minimal List Preview
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                MinimalLivePreviewCard(config = config)
+            }
+
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                // Quick Mode Switcher
+                item {
+                    MinimalSettingsCard(title = "Home Layout Mode") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    viewModel.updateConfig { it.copy(homeLayoutMode = HomeLayoutMode.CLASSIC_GRID) }
+                                    onSwitchedToClassicGrid()
+                                },
+                                modifier = Modifier.weight(1f),
+                            ) { Text("Classic Grid") }
+                            FilledTonalButton(
+                                onClick = {},
+                                modifier = Modifier.weight(1f),
+                            ) { Text("Minimal List", fontWeight = FontWeight.Bold) }
+                        }
+                    }
+                }
+
+                // Favorites Card
+                item {
+                    val activeFavCount = if (config.minimalFavoriteAppKeys.isNotEmpty()) {
+                        config.minimalFavoriteAppKeys.size
+                    } else {
+                        config.dockItems.count { it is DockItem.DockApp } +
+                            config.homeItems.count { it.page == 0 && it is HomeItem.AppShortcut }
+                    }
+                    MinimalSettingsCard(title = "Favorites") {
+                        FilledTonalButton(
+                            onClick = { showFavoritesDialog = true },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(Icons.Default.Star, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Manage & Reorder Favorites ($activeFavCount)")
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        MinimalSliderRow(
+                            label = "Max Favorites Shown",
+                            value = config.minimalMaxFavorites.coerceIn(4, 12),
+                            range = 4..12,
+                            onValueChange = { n -> viewModel.updateConfig { it.copy(minimalMaxFavorites = n) } },
+                        )
+                        HorizontalDivider()
+                        MinimalSwitchRow(
+                            title = "Show App Icons",
+                            subtitle = "Turn off for pure text-only minimal mode",
+                            checked = config.minimalShowIcons,
+                            onCheckedChange = { on -> viewModel.updateConfig { it.copy(minimalShowIcons = on) } },
+                        )
+                    }
+                }
+
+                // Clock & Date Card
+                item {
+                    MinimalSettingsCard(title = "Clock & Date Header") {
+                        MinimalSwitchRow(
+                            title = "Show Clock",
+                            checked = config.minimalShowClock,
+                            onCheckedChange = { on -> viewModel.updateConfig { it.copy(minimalShowClock = on) } },
+                        )
+                        MinimalSwitchRow(
+                            title = "Show Date",
+                            checked = config.minimalShowDate,
+                            onCheckedChange = { on -> viewModel.updateConfig { it.copy(minimalShowDate = on) } },
+                        )
+                        if (config.minimalShowClock) {
+                            HorizontalDivider()
+                            MinimalChoiceRow(
+                                label = "Clock Format",
+                                options = MinimalClockFormat.entries,
+                                selected = config.minimalClockFormat,
+                                labelOf = { it.displayName },
+                                onSelect = { fmt -> viewModel.updateConfig { it.copy(minimalClockFormat = fmt) } },
+                            )
+                            MinimalChoiceRow(
+                                label = "Clock Size",
+                                options = MinimalClockSize.entries,
+                                selected = config.minimalClockSize,
+                                labelOf = { it.displayName },
+                                onSelect = { sz -> viewModel.updateConfig { it.copy(minimalClockSize = sz) } },
+                            )
+                        }
+                    }
+                }
+
+                // One-Handed Layout & Ergonomics
+                item {
+                    MinimalSettingsCard(title = "Layout & One-Handed Reach") {
+                        MinimalChoiceRow(
+                            label = "Alphabet Scrubber",
+                            options = MinimalScrubberSide.entries,
+                            selected = config.minimalScrubberSide,
+                            labelOf = { it.displayName },
+                            onSelect = { side -> viewModel.updateConfig { it.copy(minimalScrubberSide = side) } },
+                        )
+                        HorizontalDivider()
+                        MinimalChoiceRow(
+                            label = "List Alignment",
+                            options = MinimalAlignment.entries,
+                            selected = config.minimalAlignment,
+                            labelOf = { it.displayName },
+                            onSelect = { align -> viewModel.updateConfig { it.copy(minimalAlignment = align) } },
+                        )
+                        MinimalChoiceRow(
+                            label = "Vertical Position",
+                            options = MinimalVerticalPosition.entries,
+                            selected = config.minimalVerticalPosition,
+                            labelOf = { it.displayName },
+                            onSelect = { pos -> viewModel.updateConfig { it.copy(minimalVerticalPosition = pos) } },
+                        )
+                        HorizontalDivider()
+                        MinimalChoiceRow(
+                            label = "Text Size",
+                            options = MinimalTextSize.entries,
+                            selected = config.minimalTextSize,
+                            labelOf = { it.displayName },
+                            onSelect = { sz -> viewModel.updateConfig { it.copy(minimalTextSize = sz) } },
+                        )
+                        MinimalChoiceRow(
+                            label = "Row Spacing",
+                            options = MinimalRowSpacing.entries,
+                            selected = config.minimalRowSpacing,
+                            labelOf = { it.displayName },
+                            onSelect = { sp -> viewModel.updateConfig { it.copy(minimalRowSpacing = sp) } },
+                        )
+                    }
+                }
+
+                // Controls & Readability
+                item {
+                    MinimalSettingsCard(title = "Controls & Readability") {
+                        MinimalSwitchRow(
+                            title = "Show Bottom Search & Settings Bar",
+                            subtitle = "When hidden, long-press empty space for Settings or swipe up for Drawer",
+                            checked = config.minimalShowBottomBar,
+                            onCheckedChange = { on -> viewModel.updateConfig { it.copy(minimalShowBottomBar = on) } },
+                        )
+                        HorizontalDivider()
+                        MinimalSliderRow(
+                            label = "Background Overlay Darkness",
+                            value = config.minimalScrimPercent.coerceIn(0, 85),
+                            range = 0..85,
+                            suffix = "%",
+                            onValueChange = { pct -> viewModel.updateConfig { it.copy(minimalScrimPercent = pct) } },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showFavoritesDialog) {
+        MinimalFavoritesPickerDialog(
+            config = config,
+            allApps = allApps,
+            appsByKey = appsByKey,
+            onToggle = { viewModel.toggleMinimalFavorite(it) },
+            onMove = { key, delta -> viewModel.moveMinimalFavorite(key, delta) },
+            onDismiss = { showFavoritesDialog = false },
+        )
+    }
+}
+
+@Composable
+private fun MinimalLivePreviewCard(config: LauncherConfig) {
+    val scrimAlpha = (config.minimalScrimPercent.coerceIn(0, 85) / 100f)
+    val colAlign = when (config.minimalAlignment) {
+        MinimalAlignment.LEFT -> Alignment.Start
+        MinimalAlignment.CENTER -> Alignment.CenterHorizontally
+        MinimalAlignment.RIGHT -> Alignment.End
+    }
+    val vArr = when (config.minimalVerticalPosition) {
+        MinimalVerticalPosition.TOP -> Arrangement.spacedBy((config.minimalRowSpacing.dp / 3).coerceAtLeast(2).dp, Alignment.Top)
+        MinimalVerticalPosition.CENTER -> Arrangement.spacedBy((config.minimalRowSpacing.dp / 3).coerceAtLeast(2).dp, Alignment.CenterVertically)
+        MinimalVerticalPosition.BOTTOM -> Arrangement.spacedBy((config.minimalRowSpacing.dp / 3).coerceAtLeast(2).dp, Alignment.Bottom)
+    }
+    val sampleApps = listOf(
+        "Phone" to Color(0xFF22C55E),
+        "Messages" to Color(0xFF3B82F6),
+        "Camera" to Color(0xFFEC4899),
+        "Maps" to Color(0xFF10B981),
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(175.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(Color(0xFF1D2847), Color(0xFF332152), Color(0xFF141B2D)),
+                ),
+            )
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(22.dp)),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = scrimAlpha)),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+        ) {
+            if (config.minimalScrubberSide == MinimalScrubberSide.LEFT) {
+                MiniScrubberPreview()
+                Spacer(Modifier.width(8.dp))
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+                horizontalAlignment = colAlign,
+            ) {
+                if (config.minimalShowClock) {
+                    Text(
+                        text = if (config.minimalClockFormat == MinimalClockFormat.H12) "9:41 AM" else "09:41",
+                        fontSize = (config.minimalClockSize.sp * 0.42f).sp,
+                        fontWeight = FontWeight.Light,
+                        color = Color.White,
+                    )
+                }
+                if (config.minimalShowDate) {
+                    Text(
+                        text = "Sunday, 6 December",
+                        fontSize = 10.sp,
+                        color = Color.White.copy(alpha = 0.8f),
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    verticalArrangement = vArr,
+                    horizontalAlignment = colAlign,
+                ) {
+                    sampleApps.forEach { (name, dotColor) ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            if (config.minimalShowIcons && config.minimalAlignment != MinimalAlignment.RIGHT) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(14.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(dotColor),
+                                )
+                            }
+                            Text(
+                                text = name,
+                                fontSize = (config.minimalTextSize.sp * 0.65f).sp,
+                                color = Color.White,
+                            )
+                            if (config.minimalShowIcons && config.minimalAlignment == MinimalAlignment.RIGHT) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(14.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(dotColor),
+                                )
+                            }
+                        }
+                    }
+                }
+                if (config.minimalShowBottomBar) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(top = 4.dp),
+                    ) {
+                        Surface(shape = CircleShape, color = Color.White.copy(alpha = 0.18f)) {
+                            Text("Search", fontSize = 9.sp, color = Color.White, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+                        }
+                        Surface(shape = CircleShape, color = Color.White.copy(alpha = 0.18f)) {
+                            Text("Settings", fontSize = 9.sp, color = Color.White, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+                        }
+                    }
+                }
+            }
+            if (config.minimalScrubberSide == MinimalScrubberSide.RIGHT) {
+                Spacer(Modifier.width(8.dp))
+                MiniScrubberPreview()
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniScrubberPreview() {
+    Column(
+        modifier = Modifier.fillMaxHeight(),
+        verticalArrangement = Arrangement.SpaceEvenly,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        listOf("★", "A", "G", "M", "S", "Z").forEach { ch ->
+            Text(ch, fontSize = 8.sp, color = Color.White.copy(alpha = 0.75f))
+        }
+    }
+}
+
+@Composable
+private fun MinimalFavoritesPickerDialog(
+    config: LauncherConfig,
+    allApps: List<com.clearhome.launcher.model.AppEntry>,
+    appsByKey: Map<String, com.clearhome.launcher.model.AppEntry>,
+    onToggle: (String) -> Unit,
+    onMove: (String, Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var search by remember { mutableStateOf("") }
+    val selectedKeys = remember(config.minimalFavoriteAppKeys, config.dockItems, config.homeItems) {
+        if (config.minimalFavoriteAppKeys.isNotEmpty()) {
+            config.minimalFavoriteAppKeys
+        } else {
+            buildList {
+                config.dockItems.sortedBy { it.position }.forEach { item ->
+                    if (item is DockItem.DockApp) add(item.appKey)
+                }
+                config.homeItems.filter { it.page == 0 }.sortedWith(compareBy({ it.row }, { it.col })).forEach { item ->
+                    if (item is HomeItem.AppShortcut && item.appKey !in this) add(item.appKey)
+                }
+            }
+        }
+    }
+    val selectedSet = selectedKeys.toSet()
+    val otherApps = remember(allApps, selectedSet, search) {
+        val q = search.trim()
+        allApps.filter { it.key !in selectedSet && it.key != AppRepository.HORIZON_SETTINGS_KEY }
+            .let { list -> if (q.isBlank()) list else list.filter { it.label.contains(q, ignoreCase = true) } }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Minimal List Favorites") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    placeholder = { Text("Search apps to pin...") },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (search.isNotEmpty()) {
+                            IconButton(onClick = { search = "" }) {
+                                Icon(Icons.Default.Close, contentDescription = "Clear")
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(320.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (selectedKeys.isNotEmpty() && search.isBlank()) {
+                        item {
+                            Text(
+                                text = "Pinned Order (${selectedKeys.size})",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        items(selectedKeys, key = { "fav_$it" }) { key ->
+                            val app = appsByKey[key] ?: return@items
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f))
+                                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                app.icon?.let { bmp ->
+                                    Image(
+                                        bitmap = bmp,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)),
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = app.label,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                IconButton(onClick = { onMove(key, -1) }, modifier = Modifier.size(30.dp)) {
+                                    Icon(Icons.Default.ArrowUpward, contentDescription = "Move up", modifier = Modifier.size(16.dp))
+                                }
+                                IconButton(onClick = { onMove(key, 1) }, modifier = Modifier.size(30.dp)) {
+                                    Icon(Icons.Default.ArrowDownward, contentDescription = "Move down", modifier = Modifier.size(16.dp))
+                                }
+                                Checkbox(checked = true, onCheckedChange = { onToggle(key) })
+                            }
+                        }
+                        item {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "All Other Apps",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    items(otherApps, key = { "other_${it.key}" }) { app ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onToggle(app.key) }
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            app.icon?.let { bmp ->
+                                Image(
+                                    bitmap = bmp,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)),
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = app.label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Checkbox(checked = false, onCheckedChange = { onToggle(app.key) })
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Done") }
+        },
+    )
+}
+
+@Composable
+private fun MinimalSettingsCard(
+    title: String,
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            content()
+        }
+    }
+}
+
+@Composable
+private fun MinimalSwitchRow(
+    title: String,
+    subtitle: String? = null,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            if (subtitle != null) {
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun MinimalSliderRow(
+    label: String,
+    value: Int,
+    range: IntRange,
+    suffix: String = "",
+    onValueChange: (Int) -> Unit,
+) {
+    Column {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(label, style = MaterialTheme.typography.bodyMedium)
+            Text("$value$suffix", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+        }
+        Slider(
+            value = value.toFloat(),
+            onValueChange = { onValueChange(it.roundToInt().coerceIn(range.first, range.last)) },
+            valueRange = range.first.toFloat()..range.last.toFloat(),
+        )
+    }
+}
+
+@Composable
+private fun <T> MinimalChoiceRow(
+    label: String,
+    options: List<T>,
+    selected: T,
+    labelOf: (T) -> String,
+    onSelect: (T) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            options.forEach { opt ->
+                val isSelected = opt == selected
+                if (isSelected) {
+                    FilledTonalButton(
+                        onClick = { onSelect(opt) },
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(labelOf(opt), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = { onSelect(opt) },
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(labelOf(opt), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}

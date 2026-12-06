@@ -357,6 +357,39 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         showMessage("Reset all custom app icons to default")
     }
 
+    fun toggleMinimalFavorite(appKey: String) {
+        updateConfig { cfg ->
+            val current = if (cfg.minimalFavoriteAppKeys.isNotEmpty()) {
+                cfg.minimalFavoriteAppKeys.toMutableList()
+            } else {
+                // Seed from existing Dock + Page 0 favorites the first time user customizes
+                buildList {
+                    cfg.dockItems.sortedBy { it.position }.forEach { item ->
+                        if (item is DockItem.DockApp) add(item.appKey)
+                    }
+                    cfg.homeItems.filter { it.page == 0 }.sortedWith(compareBy({ it.row }, { it.col })).forEach { item ->
+                        if (item is HomeItem.AppShortcut && item.appKey !in this) add(item.appKey)
+                    }
+                }.toMutableList()
+            }
+            if (appKey in current) current.remove(appKey) else current.add(appKey)
+            cfg.copy(minimalFavoriteAppKeys = current)
+        }
+    }
+
+    fun moveMinimalFavorite(appKey: String, delta: Int) {
+        updateConfig { cfg ->
+            val list = cfg.minimalFavoriteAppKeys.toMutableList()
+            val idx = list.indexOf(appKey)
+            if (idx < 0) return@updateConfig cfg
+            val target = (idx + delta).coerceIn(0, list.lastIndex)
+            if (target == idx) return@updateConfig cfg
+            val item = list.removeAt(idx)
+            list.add(target, item)
+            cfg.copy(minimalFavoriteAppKeys = list)
+        }
+    }
+
     fun returnToFirstPage() {
         _currentPage.value = 0
         _homeReturnNonce.value += 1L

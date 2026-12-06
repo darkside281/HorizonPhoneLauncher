@@ -122,6 +122,12 @@ private enum class SettingsPage(
         icon = Icons.Default.DashboardCustomize,
         keywords = "home grid columns rows pages padding width height dock infinite wallpaper rotation portrait landscape labels new apps",
     ),
+    MINIMAL_HOME(
+        title = "Minimal List Home",
+        subtitle = "Favorites order, clock & date, scrubber side, alignment & text-only mode",
+        icon = Icons.Default.Home,
+        keywords = "minimal list favorites clock date 12h 24h scrubber left right alignment bottom text size spacing scrim",
+    ),
     DRAWER(
         title = "App Drawer",
         subtitle = "View style, categories, scaling, scroll direction & hidden apps",
@@ -239,6 +245,15 @@ fun SettingsScreen(
         }
         if (page == SettingsPage.KIDS_MODE) {
             KidsModeSettingsScreen(viewModel = viewModel, onBack = { activeSubPage = null }, modifier = modifier)
+            return
+        }
+        if (page == SettingsPage.MINIMAL_HOME) {
+            MinimalHomeSettingsScreen(
+                viewModel = viewModel,
+                onBack = { activeSubPage = null },
+                onSwitchedToClassicGrid = { activeSubPage = null },
+                modifier = modifier,
+            )
             return
         }
 
@@ -824,10 +839,20 @@ fun SettingsScreen(
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                     )
 
-                    val filteredCategories = remember(searchQuery) {
+                    val isMinimalMode = config.homeLayoutMode == HomeLayoutMode.MINIMAL_LIST
+                    val modeVisibleCategories = remember(isMinimalMode) {
+                        SettingsPage.entries.filter { page ->
+                            when (page) {
+                                SettingsPage.WORKSPACE -> !isMinimalMode
+                                SettingsPage.MINIMAL_HOME -> isMinimalMode
+                                else -> true
+                            }
+                        }
+                    }
+                    val filteredCategories = remember(searchQuery, modeVisibleCategories) {
                         val q = searchQuery.trim()
-                        if (q.isEmpty()) SettingsPage.entries
-                        else SettingsPage.entries.filter {
+                        if (q.isEmpty()) modeVisibleCategories
+                        else modeVisibleCategories.filter {
                             it.title.contains(q, ignoreCase = true) ||
                                 it.subtitle.contains(q, ignoreCase = true) ||
                                 it.keywords.contains(q, ignoreCase = true)
@@ -839,8 +864,47 @@ fun SettingsScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        // Compact privacy strip when not searching
+                        // Compact privacy strip + Quick Home Mode Switcher when not searching
                         if (searchQuery.isBlank()) {
+                            item {
+                                Surface(
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        if (!isMinimalMode) {
+                                            FilledTonalButton(
+                                                onClick = {},
+                                                modifier = Modifier.weight(1f),
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                            ) { Text("Classic Grid", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge) }
+                                            OutlinedButton(
+                                                onClick = { viewModel.updateConfig { it.copy(homeLayoutMode = HomeLayoutMode.MINIMAL_LIST) } },
+                                                modifier = Modifier.weight(1f),
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                            ) { Text("Minimal List", style = MaterialTheme.typography.labelLarge) }
+                                        } else {
+                                            OutlinedButton(
+                                                onClick = { viewModel.updateConfig { it.copy(homeLayoutMode = HomeLayoutMode.CLASSIC_GRID) } },
+                                                modifier = Modifier.weight(1f),
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                            ) { Text("Classic Grid", style = MaterialTheme.typography.labelLarge) }
+                                            FilledTonalButton(
+                                                onClick = {},
+                                                modifier = Modifier.weight(1f),
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                            ) { Text("Minimal List", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge) }
+                                        }
+                                    }
+                                }
+                            }
                             item {
                                 Surface(
                                     shape = RoundedCornerShape(18.dp),
@@ -977,22 +1041,24 @@ fun SettingsScreen(
                                         },
                                     )
                                     HorizontalDivider()
-                                    SettingsSwitchRow(
-                                        title = "Home Screen Labels",
-                                        checked = config.showHomeLabels,
-                                        onCheckedChange = { show ->
-                                            appearancePreviewMode = 0
-                                            viewModel.updateConfig { it.copy(showHomeLabels = show) }
-                                        },
-                                    )
-                                    SettingsSwitchRow(
-                                        title = "Dock Labels",
-                                        checked = config.showDockLabels,
-                                        onCheckedChange = { show ->
-                                            appearancePreviewMode = 0
-                                            viewModel.updateConfig { it.copy(showDockLabels = show) }
-                                        },
-                                    )
+                                    if (config.homeLayoutMode == HomeLayoutMode.CLASSIC_GRID) {
+                                        SettingsSwitchRow(
+                                            title = "Home Screen Labels",
+                                            checked = config.showHomeLabels,
+                                            onCheckedChange = { show ->
+                                                appearancePreviewMode = 0
+                                                viewModel.updateConfig { it.copy(showHomeLabels = show) }
+                                            },
+                                        )
+                                        SettingsSwitchRow(
+                                            title = "Dock Labels",
+                                            checked = config.showDockLabels,
+                                            onCheckedChange = { show ->
+                                                appearancePreviewMode = 0
+                                                viewModel.updateConfig { it.copy(showDockLabels = show) }
+                                            },
+                                        )
+                                    }
                                     SettingsSwitchRow(
                                         title = "App Drawer Labels",
                                         checked = config.showDrawerLabels,
@@ -1052,66 +1118,76 @@ fun SettingsScreen(
                                             viewModel.updateConfig { it.copy(drawerBgOpacityPercent = pct) }
                                         },
                                     )
-                                    HorizontalDivider()
-                                    SettingsActionRow(
-                                        title = "Dock Background Tint",
-                                        value = config.dockBgTint.displayName,
-                                        onClick = {
-                                            appearancePreviewMode = 0
-                                            homeChoiceDialog = "dockBgTint"
-                                        },
-                                    )
-                                    HorizontalDivider()
-                                    SettingsActionRow(
-                                        title = "Folder Background Tint",
-                                        value = config.folderBgTint.displayName,
-                                        onClick = {
-                                            appearancePreviewMode = 0
-                                            homeChoiceDialog = "folderBgTint"
-                                        },
-                                    )
+                                    if (config.homeLayoutMode == HomeLayoutMode.CLASSIC_GRID) {
+                                        HorizontalDivider()
+                                        SettingsActionRow(
+                                            title = "Dock Background Tint",
+                                            value = config.dockBgTint.displayName,
+                                            onClick = {
+                                                appearancePreviewMode = 0
+                                                homeChoiceDialog = "dockBgTint"
+                                            },
+                                        )
+                                        HorizontalDivider()
+                                        SettingsActionRow(
+                                            title = "Folder Background Tint",
+                                            value = config.folderBgTint.displayName,
+                                            onClick = {
+                                                appearancePreviewMode = 0
+                                                homeChoiceDialog = "folderBgTint"
+                                            },
+                                        )
+                                    }
                                 }
                             }
 
                             item {
-                                SettingsGroupCard(title = "Home Chrome & Indicators") {
-                                    SettingsActionRow(
-                                        title = "Search Bar Placement",
-                                        value = config.searchBarPlacement.displayName,
-                                        onClick = {
-                                            appearancePreviewMode = 0
-                                            homeChoiceDialog = "searchPlacement"
-                                        },
-                                    )
-                                    HorizontalDivider()
-                                    SettingsActionRow(
-                                        title = "Page Indicator Style",
-                                        value = config.pageIndicatorStyle.displayName,
-                                        onClick = {
-                                            appearancePreviewMode = 0
-                                            homeChoiceDialog = "pageIndicator"
-                                        },
-                                    )
-                                    HorizontalDivider()
-                                    SettingsActionRow(
-                                        title = "Widget Corners",
-                                        value = config.widgetCornerStyle.displayName,
-                                        onClick = {
-                                            appearancePreviewMode = 0
-                                            homeChoiceDialog = "widgetCorners"
-                                        },
-                                    )
-                                    HorizontalDivider()
-                                    SettingsSwitchRow(
-                                        title = "Transparent Dock",
-                                        subtitle = "Hide dock background pill",
-                                        checked = config.transparentDock,
-                                        onCheckedChange = { trans ->
-                                            appearancePreviewMode = 0
-                                            viewModel.updateConfig { it.copy(transparentDock = trans) }
-                                        },
-                                    )
-                                    HorizontalDivider()
+                                SettingsGroupCard(
+                                    title = if (config.homeLayoutMode == HomeLayoutMode.CLASSIC_GRID) {
+                                        "Home Chrome & Indicators"
+                                    } else {
+                                        "App Drawer Chrome"
+                                    },
+                                ) {
+                                    if (config.homeLayoutMode == HomeLayoutMode.CLASSIC_GRID) {
+                                        SettingsActionRow(
+                                            title = "Search Bar Placement",
+                                            value = config.searchBarPlacement.displayName,
+                                            onClick = {
+                                                appearancePreviewMode = 0
+                                                homeChoiceDialog = "searchPlacement"
+                                            },
+                                        )
+                                        HorizontalDivider()
+                                        SettingsActionRow(
+                                            title = "Page Indicator Style",
+                                            value = config.pageIndicatorStyle.displayName,
+                                            onClick = {
+                                                appearancePreviewMode = 0
+                                                homeChoiceDialog = "pageIndicator"
+                                            },
+                                        )
+                                        HorizontalDivider()
+                                        SettingsActionRow(
+                                            title = "Widget Corners",
+                                            value = config.widgetCornerStyle.displayName,
+                                            onClick = {
+                                                appearancePreviewMode = 0
+                                                homeChoiceDialog = "widgetCorners"
+                                            },
+                                        )
+                                        HorizontalDivider()
+                                        SettingsSwitchRow(
+                                            title = "Transparent Dock",
+                                            subtitle = "Hide dock background pill",
+                                            checked = config.transparentDock,
+                                            onCheckedChange = { trans ->
+                                                appearancePreviewMode = 0
+                                                viewModel.updateConfig { it.copy(transparentDock = trans) }
+                                            },
+                                        )
+                                        HorizontalDivider()
+                                    }
                                     SettingsSwitchRow(
                                         title = "App Drawer Search Bar",
                                         subtitle = "Turn off to hide search in the app list",

@@ -1,5 +1,6 @@
 package com.clearhome.launcher.ui
 
+import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -68,9 +69,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -79,7 +82,10 @@ import com.clearhome.launcher.model.BadgeStyle
 import com.clearhome.launcher.model.DockItem
 import com.clearhome.launcher.model.HomeItem
 import com.clearhome.launcher.model.IconShapeStyle
-import com.clearhome.launcher.ui.components.rememberDrawableBitmap
+import com.clearhome.launcher.model.MinimalAlignment
+import com.clearhome.launcher.model.MinimalClockFormat
+import com.clearhome.launcher.model.MinimalScrubberSide
+import com.clearhome.launcher.model.MinimalVerticalPosition
 import com.clearhome.launcher.ui.components.toComposeShape
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -89,14 +95,15 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * One-handed Minimal List Home Screen with live Clock/Date header, vertical Favorites list,
- * and an interactive right-edge A–Z alphabet scrubber that reveals the full scrollable app list inline.
+ * One-handed Minimal List Home Screen with customizable Clock/Date header, dedicated Favorites list,
+ * left/right/hidden A–Z alphabet scrubber, alignment & vertical reach controls, and text-only mode.
  */
 @Composable
 fun MinimalHomeScreen(
     viewModel: LauncherViewModel,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val config by viewModel.config.collectAsState()
     val visibleApps by viewModel.visibleApps.collectAsState()
     val appsByKey by viewModel.appsByKey.collectAsState()
@@ -131,22 +138,27 @@ fun MinimalHomeScreen(
         scrubbingLetter = null
     }
 
-    // Build Favorites list from Dock + Page 0 shortcuts (deduplicated)
-    val favoriteKeys = remember(config.dockItems, config.homeItems) {
-        val keys = linkedSetOf<String>()
-        config.dockItems.sortedBy { it.position }.forEach { item ->
-            if (item is DockItem.DockApp) keys.add(item.appKey)
+    // Use dedicated Minimal List favorites if configured; otherwise fall back to Dock + Page 0
+    val favoriteKeys = remember(config.minimalFavoriteAppKeys, config.dockItems, config.homeItems) {
+        if (config.minimalFavoriteAppKeys.isNotEmpty()) {
+            config.minimalFavoriteAppKeys.toCollection(LinkedHashSet())
+        } else {
+            val keys = linkedSetOf<String>()
+            config.dockItems.sortedBy { it.position }.forEach { item ->
+                if (item is DockItem.DockApp) keys.add(item.appKey)
+            }
+            config.homeItems.filter { it.page == 0 }.sortedWith(compareBy({ it.row }, { it.col })).forEach { item ->
+                if (item is HomeItem.AppShortcut) keys.add(item.appKey)
+            }
+            keys
         }
-        config.homeItems.filter { it.page == 0 }.sortedWith(compareBy({ it.row }, { it.col })).forEach { item ->
-            if (item is HomeItem.AppShortcut) keys.add(item.appKey)
-        }
-        keys
     }
 
-    val favoriteApps = remember(favoriteKeys, appsByKey, config.focusModeEnabled, config.focusBlockedAppKeys) {
+    val maxFavs = config.minimalMaxFavorites.coerceIn(4, 12)
+    val favoriteApps = remember(favoriteKeys, appsByKey, config.focusModeEnabled, config.focusBlockedAppKeys, maxFavs) {
         favoriteKeys.mapNotNull { appsByKey[it] }
             .filterNot { config.focusModeEnabled && it.key in config.focusBlockedAppKeys }
-            .take(10)
+            .take(maxFavs)
     }
 
     val availableLetters = remember(visibleApps) {
@@ -156,67 +168,194 @@ fun MinimalHomeScreen(
         listOf("★") + letters
     }
 
-    val timeStr = remember(currentTimeMillis) {
-        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(currentTimeMillis))
+    val use24Hour = when (config.minimalClockFormat) {
+        MinimalClockFormat.H24 -> true
+        MinimalClockFormat.H12 -> false
+        MinimalClockFormat.SYSTEM -> DateFormat.is24HourFormat(context)
+    }
+    val timeStr = remember(currentTimeMillis, use24Hour) {
+        val pattern = if (use24Hour) "HH:mm" else "h:mm a"
+        SimpleDateFormat(pattern, Locale.getDefault()).format(Date(currentTimeMillis))
     }
     val dateStr = remember(currentTimeMillis) {
         SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(Date(currentTimeMillis))
     }
-    val iconSizeDp = (40f * config.homeIconScalePercent.coerceIn(70, 125) / 100f).dp
 
-    val baseDim = (config.wallpaperDimPercent.coerceIn(0, 65) / 100f)
+    val iconSizeDp = (38f * config.homeIconScalePercent.coerceIn(70, 125) / 100f).dp
+    val scrimAlpha = (config.minimalScrimPercent.coerceIn(0, 85) / 100f)
+    val colAlignment = when (config.minimalAlignment) {
+        MinimalAlignment.LEFT -> Alignment.Start
+        MinimalAlignment.CENTER -> Alignment.CenterHorizontally
+        MinimalAlignment.RIGHT -> Alignment.End
+    }
+    val rowArrangement = when (config.minimalAlignment) {
+        MinimalAlignment.LEFT -> Arrangement.Start
+        MinimalAlignment.CENTER -> Arrangement.Center
+        MinimalAlignment.RIGHT -> Arrangement.End
+    }
+    val listVerticalArrangement = when (config.minimalVerticalPosition) {
+        MinimalVerticalPosition.TOP -> Arrangement.spacedBy(config.minimalRowSpacing.dp.dp, Alignment.Top)
+        MinimalVerticalPosition.CENTER -> Arrangement.spacedBy(config.minimalRowSpacing.dp.dp, Alignment.CenterVertically)
+        MinimalVerticalPosition.BOTTOM -> Arrangement.spacedBy(config.minimalRowSpacing.dp.dp, Alignment.Bottom)
+    }
+
+    @Composable
+    fun AlphabetScrubberRail() {
+        BoxWithConstraints(
+            modifier = Modifier
+                .width(34.dp)
+                .fillMaxHeight()
+                .padding(vertical = 56.dp, horizontal = 2.dp),
+        ) {
+            val railHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
+
+            fun handleRailTouch(yPx: Float) {
+                if (availableLetters.isEmpty()) return
+                val idx = ((yPx / railHeightPx) * (availableLetters.size - 1))
+                    .roundToInt()
+                    .coerceIn(0, availableLetters.size - 1)
+                val letter = availableLetters[idx]
+                if (scrubbingLetter != letter) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    scrubbingLetter = letter
+                }
+                if (letter == "★") {
+                    showingAllApps = false
+                } else {
+                    showingAllApps = true
+                    val targetIdx = visibleApps.indexOfFirst {
+                        it.label.firstOrNull()?.uppercaseChar()?.toString() == letter
+                    }
+                    if (targetIdx >= 0) {
+                        scope.launch { listState.scrollToItem(targetIdx) }
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(availableLetters, railHeightPx) {
+                        detectTapGestures { offset ->
+                            handleRailTouch(offset.y)
+                            scrubbingLetter = null
+                        }
+                    }
+                    .pointerInput(availableLetters, railHeightPx) {
+                        detectVerticalDragGestures(
+                            onDragStart = { offset -> handleRailTouch(offset.y) },
+                            onVerticalDrag = { change, _ ->
+                                change.consume()
+                                handleRailTouch(change.position.y)
+                            },
+                            onDragEnd = { scrubbingLetter = null },
+                            onDragCancel = { scrubbingLetter = null },
+                        )
+                    },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                availableLetters.forEach { letter ->
+                    val active = scrubbingLetter == letter
+                    Text(
+                        text = letter,
+                        fontSize = if (active) 14.sp else 11.sp,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                        color = if (active) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.78f),
+                    )
+                }
+            }
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
                     listOf(
-                        Color.Black.copy(alpha = (if (showingAllApps) 0.72f else 0.25f + baseDim * 0.6f).coerceAtMost(0.92f)),
-                        Color.Black.copy(alpha = (if (showingAllApps) 0.86f else 0.45f + baseDim * 0.6f).coerceAtMost(0.96f)),
+                        Color.Black.copy(alpha = (if (showingAllApps) 0.72f else scrimAlpha * 0.85f).coerceAtMost(0.92f)),
+                        Color.Black.copy(alpha = (if (showingAllApps) 0.86f else (scrimAlpha + 0.14f).coerceAtMost(0.95f))),
                     )
                 )
             )
+            .pointerInput(config.swipeUpAction, config.swipeDownAction) {
+                var totalDy = 0f
+                var triggered = false
+                detectVerticalDragGestures(
+                    onDragStart = {
+                        totalDy = 0f
+                        triggered = false
+                    },
+                    onVerticalDrag = { _, dragAmount ->
+                        totalDy += dragAmount
+                        if (!triggered && totalDy < -90f) {
+                            triggered = true
+                            viewModel.executeGesture(config.swipeUpAction)
+                        } else if (!triggered && totalDy > 90f) {
+                            triggered = true
+                            viewModel.executeGesture(config.swipeDownAction)
+                        }
+                    },
+                )
+            }
             .pointerInput(config.doubleTapAction) {
                 detectTapGestures(
                     onDoubleTap = { viewModel.executeGesture(config.doubleTapAction) },
+                    onLongPress = { viewModel.openSettings() },
                 )
             }
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
         Row(modifier = Modifier.fillMaxSize()) {
-            // Left / Main vertical column: Clock + Favorites OR Full A–Z App List
+            if (config.minimalScrubberSide == MinimalScrubberSide.LEFT) {
+                AlphabetScrubberRail()
+            }
+
+            // Main vertical column: Clock + Favorites OR Full A–Z App List
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .padding(start = 24.dp, end = 8.dp),
+                    .padding(
+                        start = if (config.minimalScrubberSide == MinimalScrubberSide.LEFT) 8.dp else 24.dp,
+                        end = if (config.minimalScrubberSide == MinimalScrubberSide.RIGHT) 8.dp else 24.dp,
+                    ),
+                horizontalAlignment = colAlignment,
             ) {
                 if (!showingAllApps) {
-                    Spacer(modifier = Modifier.height(36.dp))
-
-                    // Clean Clock & Date Header
-                    Text(
-                        text = timeStr,
-                        fontSize = 48.sp,
-                        fontWeight = FontWeight.Light,
-                        color = Color.White,
-                        style = MaterialTheme.typography.displayMedium.copy(
-                            shadow = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 2f), 6f)
-                        ),
-                    )
-                    Text(
-                        text = dateStr,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            color = Color.White.copy(alpha = 0.88f),
-                            shadow = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 1.5f), 4f),
-                        ),
-                    )
+                    if (config.minimalShowClock || config.minimalShowDate) {
+                        Spacer(modifier = Modifier.height(28.dp))
+                        if (config.minimalShowClock) {
+                            Text(
+                                text = timeStr,
+                                fontSize = config.minimalClockSize.sp.sp,
+                                fontWeight = FontWeight.Light,
+                                color = Color.White,
+                                style = MaterialTheme.typography.displayMedium.copy(
+                                    shadow = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 2f), 6f)
+                                ),
+                            )
+                        }
+                        if (config.minimalShowDate) {
+                            Text(
+                                text = dateStr,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    color = Color.White.copy(alpha = 0.88f),
+                                    shadow = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 1.5f), 4f),
+                                ),
+                            )
+                        }
+                    }
 
                     // Optional Focus / Work Profile status pills
                     if ((workState.hasWorkProfile && config.showWorkProfileHomePill) || config.focusModeEnabled) {
                         Spacer(modifier = Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, colAlignment),
+                        ) {
                             if (config.focusModeEnabled) {
                                 Surface(
                                     modifier = Modifier
@@ -261,20 +400,25 @@ fun MinimalHomeScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(28.dp))
+                    Spacer(modifier = Modifier.height(20.dp))
 
                     // Vertical Favorites List
                     LazyColumn(
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(bottom = 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentPadding = PaddingValues(bottom = 16.dp),
+                        verticalArrangement = listVerticalArrangement,
+                        horizontalAlignment = colAlignment,
                     ) {
                         items(favoriteApps, key = { it.key }) { app ->
                             MinimalAppRow(
                                 entry = app,
                                 iconSizeDp = iconSizeDp,
                                 iconShape = config.iconShape,
-                                showLabel = config.showHomeLabels,
+                                showIcon = config.minimalShowIcons,
+                                textSizeSp = config.minimalTextSize.sp,
+                                alignment = config.minimalAlignment,
                                 isDimmed = app.isWorkProfile && workState.isWorkProfilePaused,
                                 badgeCount = badgeCounts[app.badgeKey] ?: 0,
                                 badgeStyle = effectiveBadgeStyle,
@@ -305,7 +449,9 @@ fun MinimalHomeScreen(
 
                     LazyColumn(
                         state = listState,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
                         contentPadding = PaddingValues(bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
@@ -314,7 +460,9 @@ fun MinimalHomeScreen(
                                 entry = app,
                                 iconSizeDp = iconSizeDp,
                                 iconShape = config.iconShape,
-                                showLabel = true,
+                                showIcon = config.minimalShowIcons,
+                                textSizeSp = config.minimalTextSize.sp,
+                                alignment = MinimalAlignment.LEFT,
                                 isDimmed = app.isWorkProfile && workState.isWorkProfilePaused,
                                 badgeCount = badgeCounts[app.badgeKey] ?: 0,
                                 badgeStyle = effectiveBadgeStyle,
@@ -328,121 +476,63 @@ fun MinimalHomeScreen(
                     }
                 }
 
-                // Bottom quick bar: Search & Settings
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Surface(
+                // Bottom quick bar: Search & Settings (optional)
+                if (config.minimalShowBottomBar) {
+                    Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(22.dp))
-                            .clickable { viewModel.openDrawer(focusSearch = true) },
-                        color = Color.White.copy(alpha = 0.16f),
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = rowArrangement,
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(Icons.Default.Search, contentDescription = "Search", tint = Color.White, modifier = Modifier.size(18.dp))
-                            Text("Search", color = Color.White, style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
-                    Surface(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(22.dp))
-                            .clickable { viewModel.openSettings() },
-                        color = Color.White.copy(alpha = 0.16f),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Color.White, modifier = Modifier.size(18.dp))
-                            Text("Settings", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Surface(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(22.dp))
+                                    .clickable { viewModel.openDrawer(focusSearch = true) },
+                                color = Color.White.copy(alpha = 0.16f),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(Icons.Default.Search, contentDescription = "Search", tint = Color.White, modifier = Modifier.size(18.dp))
+                                    Text("Search", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                                }
+                            }
+                            Surface(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(22.dp))
+                                    .clickable { viewModel.openSettings() },
+                                color = Color.White.copy(alpha = 0.16f),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Color.White, modifier = Modifier.size(18.dp))
+                                    Text("Settings", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            // Right-edge Interactive ★ + A–Z Alphabet Scrubber
-            BoxWithConstraints(
-                modifier = Modifier
-                    .width(34.dp)
-                    .fillMaxHeight()
-                    .padding(vertical = 56.dp, horizontal = 2.dp),
-            ) {
-                val railHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
-
-                fun handleRailTouch(yPx: Float) {
-                    if (availableLetters.isEmpty()) return
-                    val idx = ((yPx / railHeightPx) * (availableLetters.size - 1))
-                        .roundToInt()
-                        .coerceIn(0, availableLetters.size - 1)
-                    val letter = availableLetters[idx]
-                    if (scrubbingLetter != letter) {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        scrubbingLetter = letter
-                    }
-                    if (letter == "★") {
-                        showingAllApps = false
-                    } else {
-                        showingAllApps = true
-                        val targetIdx = visibleApps.indexOfFirst {
-                            it.label.firstOrNull()?.uppercaseChar()?.toString() == letter
-                        }
-                        if (targetIdx >= 0) {
-                            scope.launch { listState.scrollToItem(targetIdx) }
-                        }
-                    }
-                }
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .pointerInput(availableLetters, railHeightPx) {
-                            detectTapGestures { offset ->
-                                handleRailTouch(offset.y)
-                                scrubbingLetter = null
-                            }
-                        }
-                        .pointerInput(availableLetters, railHeightPx) {
-                            detectVerticalDragGestures(
-                                onDragStart = { offset -> handleRailTouch(offset.y) },
-                                onVerticalDrag = { change, _ ->
-                                    change.consume()
-                                    handleRailTouch(change.position.y)
-                                },
-                                onDragEnd = { scrubbingLetter = null },
-                                onDragCancel = { scrubbingLetter = null },
-                            )
-                        },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.SpaceEvenly,
-                ) {
-                    availableLetters.forEach { letter ->
-                        val active = scrubbingLetter == letter
-                        Text(
-                            text = letter,
-                            fontSize = if (active) 14.sp else 11.sp,
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                            color = if (active) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.78f),
-                        )
-                    }
-                }
+            if (config.minimalScrubberSide == MinimalScrubberSide.RIGHT) {
+                AlphabetScrubberRail()
             }
         }
 
         // Floating letter bubble while gliding along the A–Z edge
         if (scrubbingLetter != null) {
+            val isLeft = config.minimalScrubberSide == MinimalScrubberSide.LEFT
             Surface(
                 modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(end = 52.dp)
+                    .align(if (isLeft) Alignment.CenterStart else Alignment.CenterEnd)
+                    .padding(start = if (isLeft) 52.dp else 0.dp, end = if (isLeft) 0.dp else 52.dp)
                     .size(64.dp),
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primaryContainer,
@@ -460,7 +550,7 @@ fun MinimalHomeScreen(
         }
     }
 
-    // Long-press app options (with native App Shortcuts & Pin/Unpin Favorite)
+    // Long-press app options (with native App Shortcuts & Pin/Unpin Minimal Favorite)
     menuApp?.let { app ->
         val isFavorite = app.key in favoriteKeys
         val appShortcuts = remember(app.key) { viewModel.appRepository.getAppShortcuts(app) }
@@ -487,39 +577,30 @@ fun MinimalHomeScreen(
                             }
                         }
                     }
-                    if (!config.lockHomeLayout) {
-                        FilledTonalButton(
-                            onClick = {
-                                if (isFavorite) {
-                                    config.dockItems.filterIsInstance<DockItem.DockApp>()
-                                        .filter { it.appKey == app.key }
-                                        .forEach { viewModel.removeDockItem(it.id) }
-                                    config.homeItems.filterIsInstance<HomeItem.AppShortcut>()
-                                        .filter { it.appKey == app.key }
-                                        .forEach { viewModel.removeHomeItem(it.id) }
-                                    viewModel.showMessage("Removed ${app.label} from Favorites")
-                                } else {
-                                    viewModel.addAppToHome(app.key, preferredPage = 0)
-                                }
-                                menuApp = null
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Icon(if (isFavorite) Icons.Default.StarBorder else Icons.Default.Star, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(if (isFavorite) "Remove from Favorites" else "Pin to Favorites")
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                viewModel.toggleHiddenApp(app.key)
-                                menuApp = null
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Icon(Icons.Default.VisibilityOff, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Hide App")
-                        }
+                    FilledTonalButton(
+                        onClick = {
+                            viewModel.toggleMinimalFavorite(app.key)
+                            viewModel.showMessage(
+                                if (isFavorite) "Removed ${app.label} from Favorites" else "Pinned ${app.label} to Favorites",
+                            )
+                            menuApp = null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(if (isFavorite) Icons.Default.StarBorder else Icons.Default.Star, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (isFavorite) "Remove from Favorites" else "Pin to Favorites")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            viewModel.toggleHiddenApp(app.key)
+                            menuApp = null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Default.VisibilityOff, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Hide App")
                     }
                     OutlinedButton(
                         onClick = {
@@ -547,7 +628,9 @@ private fun MinimalAppRow(
     entry: AppEntry,
     iconSizeDp: androidx.compose.ui.unit.Dp,
     iconShape: IconShapeStyle,
-    showLabel: Boolean,
+    showIcon: Boolean,
+    textSizeSp: Int,
+    alignment: MinimalAlignment,
     isDimmed: Boolean,
     badgeCount: Int,
     badgeStyle: BadgeStyle,
@@ -556,50 +639,43 @@ private fun MinimalAppRow(
 ) {
     val bitmap = entry.icon
     val clipShape = iconShape.toComposeShape()
+    val horizontalArrangement = when (alignment) {
+        MinimalAlignment.LEFT -> Arrangement.spacedBy(14.dp, Alignment.Start)
+        MinimalAlignment.CENTER -> Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)
+        MinimalAlignment.RIGHT -> Arrangement.spacedBy(14.dp, Alignment.End)
+    }
+    val textAlign = when (alignment) {
+        MinimalAlignment.LEFT -> TextAlign.Start
+        MinimalAlignment.CENTER -> TextAlign.Center
+        MinimalAlignment.RIGHT -> TextAlign.End
+    }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 8.dp, vertical = 8.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp)
             .alpha(if (isDimmed) 0.45f else 1f),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = horizontalArrangement,
     ) {
-        if (bitmap != null) {
-            Image(
-                bitmap = bitmap,
-                contentDescription = entry.label,
-                modifier = Modifier
-                    .size(iconSizeDp)
-                    .clip(clipShape),
-            )
-        } else {
-            Surface(
-                modifier = Modifier.size(iconSizeDp),
-                shape = clipShape,
-                color = MaterialTheme.colorScheme.secondaryContainer,
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Android,
-                    contentDescription = entry.label,
-                    modifier = Modifier.padding(8.dp),
-                )
-            }
+        if (showIcon && alignment != MinimalAlignment.RIGHT) {
+            MinimalAppIconBox(bitmap = bitmap, label = entry.label, iconSizeDp = iconSizeDp, clipShape = clipShape)
         }
 
-        if (showLabel) {
-            Text(
-                text = entry.label,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    color = Color.White,
-                    shadow = Shadow(Color.Black.copy(alpha = 0.65f), Offset(0f, 1.5f), 4f),
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-        }
+        Text(
+            text = entry.label,
+            fontSize = textSizeSp.sp,
+            textAlign = textAlign,
+            style = MaterialTheme.typography.titleMedium.copy(
+                color = Color.White,
+                shadow = Shadow(Color.Black.copy(alpha = 0.65f), Offset(0f, 1.5f), 4f),
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = if (alignment == MinimalAlignment.LEFT) Modifier.weight(1f) else Modifier,
+        )
 
         if (badgeStyle != BadgeStyle.OFF && badgeCount > 0) {
             Box(
@@ -620,6 +696,40 @@ private fun MinimalAppRow(
                     Spacer(Modifier.size(4.dp))
                 }
             }
+        }
+
+        if (showIcon && alignment == MinimalAlignment.RIGHT) {
+            MinimalAppIconBox(bitmap = bitmap, label = entry.label, iconSizeDp = iconSizeDp, clipShape = clipShape)
+        }
+    }
+}
+
+@Composable
+private fun MinimalAppIconBox(
+    bitmap: androidx.compose.ui.graphics.ImageBitmap?,
+    label: String,
+    iconSizeDp: androidx.compose.ui.unit.Dp,
+    clipShape: androidx.compose.ui.graphics.Shape,
+) {
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap,
+            contentDescription = label,
+            modifier = Modifier
+                .size(iconSizeDp)
+                .clip(clipShape),
+        )
+    } else {
+        Surface(
+            modifier = Modifier.size(iconSizeDp),
+            shape = clipShape,
+            color = MaterialTheme.colorScheme.secondaryContainer,
+        ) {
+            Icon(
+                imageVector = Icons.Default.Android,
+                contentDescription = label,
+                modifier = Modifier.padding(8.dp),
+            )
         }
     }
 }

@@ -123,6 +123,55 @@ enum class HomeLayoutMode(val displayName: String) {
 }
 
 @Serializable
+enum class MinimalClockFormat(val displayName: String) {
+    SYSTEM("System"),
+    H24("24-Hour"),
+    H12("12-Hour"),
+}
+
+@Serializable
+enum class MinimalClockSize(val displayName: String, val sp: Int) {
+    COMPACT("Compact", 38),
+    NORMAL("Normal", 48),
+    LARGE("Large", 60),
+}
+
+@Serializable
+enum class MinimalAlignment(val displayName: String) {
+    LEFT("Left"),
+    CENTER("Center"),
+    RIGHT("Right"),
+}
+
+@Serializable
+enum class MinimalVerticalPosition(val displayName: String) {
+    TOP("Top"),
+    CENTER("Centered"),
+    BOTTOM("Bottom"),
+}
+
+@Serializable
+enum class MinimalScrubberSide(val displayName: String) {
+    RIGHT("Right Edge"),
+    LEFT("Left Edge"),
+    HIDDEN("Hidden"),
+}
+
+@Serializable
+enum class MinimalTextSize(val displayName: String, val sp: Int) {
+    SMALL("Small", 15),
+    MEDIUM("Medium", 18),
+    LARGE("Large", 22),
+}
+
+@Serializable
+enum class MinimalRowSpacing(val displayName: String, val dp: Int) {
+    COMPACT("Compact", 4),
+    NORMAL("Normal", 10),
+    RELAXED("Relaxed", 18),
+}
+
+@Serializable
 enum class IconShapeStyle(val displayName: String) {
     ROUNDED_SQUARE("Rounded Square"),
     SQUIRCLE("Squircle"),
@@ -384,6 +433,21 @@ data class LauncherConfig(
     val kidsModeUseBiometric: Boolean = true,
     val kidsModeAuthMethod: AuthUnlockMethod = AuthUnlockMethod.ALL,
     val kidsModePinHash: String? = null,
+    // Dedicated Minimal List Home settings
+    val minimalFavoriteAppKeys: List<String> = emptyList(),
+    val minimalMaxFavorites: Int = 8,
+    val minimalShowIcons: Boolean = true,
+    val minimalShowClock: Boolean = true,
+    val minimalShowDate: Boolean = true,
+    val minimalClockFormat: MinimalClockFormat = MinimalClockFormat.SYSTEM,
+    val minimalClockSize: MinimalClockSize = MinimalClockSize.NORMAL,
+    val minimalAlignment: MinimalAlignment = MinimalAlignment.LEFT,
+    val minimalVerticalPosition: MinimalVerticalPosition = MinimalVerticalPosition.TOP,
+    val minimalScrubberSide: MinimalScrubberSide = MinimalScrubberSide.RIGHT,
+    val minimalTextSize: MinimalTextSize = MinimalTextSize.MEDIUM,
+    val minimalRowSpacing: MinimalRowSpacing = MinimalRowSpacing.NORMAL,
+    val minimalShowBottomBar: Boolean = true,
+    val minimalScrimPercent: Int = 35,
     val showWorkProfileHomePill: Boolean = false,
     val updateCheckMode: UpdateCheckMode = UpdateCheckMode.WEEKLY,
     val lastUpdateCheckMs: Long = 0L,
