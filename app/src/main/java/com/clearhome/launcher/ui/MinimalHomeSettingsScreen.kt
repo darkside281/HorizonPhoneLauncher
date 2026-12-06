@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -67,6 +68,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.clearhome.launcher.data.AppRepository
+import com.clearhome.launcher.data.HorizonWeatherBridge
+import com.clearhome.launcher.data.rememberCompanionWeather
 import com.clearhome.launcher.model.DockItem
 import com.clearhome.launcher.model.HomeItem
 import com.clearhome.launcher.model.HomeLayoutMode
@@ -82,6 +85,7 @@ import com.clearhome.launcher.model.MinimalRowSpacing
 import com.clearhome.launcher.model.MinimalScrubberSide
 import com.clearhome.launcher.model.MinimalTextSize
 import com.clearhome.launcher.model.MinimalVerticalPosition
+import com.clearhome.launcher.model.MinimalWeatherStyle
 import kotlin.math.roundToInt
 
 private enum class MinimalSettingsTab(val label: String) {
@@ -103,9 +107,12 @@ fun MinimalHomeSettingsScreen(
     onSwitchedToClassicGrid: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val config by viewModel.config.collectAsState()
     val allApps by viewModel.allApps.collectAsState()
     val appsByKey by viewModel.appsByKey.collectAsState()
+    val weatherInstalled = remember { HorizonWeatherBridge.isInstalled(context) }
+    val liveWeather by rememberCompanionWeather(enabled = weatherInstalled && config.minimalShowWeather)
     var activeTab by remember { mutableStateOf(MinimalSettingsTab.CLOCK) }
     var favSearch by remember { mutableStateOf("") }
 
@@ -159,7 +166,13 @@ fun MinimalHomeSettingsScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 6.dp),
             ) {
-                MinimalLivePreviewCard(config = config)
+                MinimalLivePreviewCard(
+                    config = config,
+                    weatherPreviewText = if (weatherInstalled && config.minimalShowWeather) {
+                        liveWeather?.let { w -> "${HorizonWeatherBridge.conditionGlyph(w.conditionCode, w.isDay)} ${w.tempDisplay}" }
+                            ?: "☀ 14°C"
+                    } else null,
+                )
             }
 
             // Segmented Category Tabs directly under the Live Preview
@@ -290,6 +303,39 @@ fun MinimalHomeSettingsScreen(
                                     labelOf = { it.displayName },
                                     onSelect = { f -> viewModel.updateConfig { it.copy(minimalFontStyle = f) } },
                                 )
+                            }
+                        }
+                        if (weatherInstalled) {
+                            item {
+                                MinimalSettingsCard(title = "Horizon Weather Companion") {
+                                    MinimalSwitchRow(
+                                        title = "Show Weather by Clock",
+                                        subtitle = liveWeather?.let { "Live from Horizon Weather: ${it.tempDisplay} ${it.conditionShort}" }
+                                            ?: "Auto-detected Horizon Weather — zero network permission in launcher",
+                                        checked = config.minimalShowWeather,
+                                        onCheckedChange = { on -> viewModel.updateConfig { it.copy(minimalShowWeather = on) } },
+                                    )
+                                    if (config.minimalShowWeather) {
+                                        HorizontalDivider()
+                                        MinimalChoiceRow(
+                                            label = "Weather Detail",
+                                            options = MinimalWeatherStyle.entries,
+                                            selected = config.minimalWeatherStyle,
+                                            labelOf = { it.displayName },
+                                            onSelect = { st -> viewModel.updateConfig { it.copy(minimalWeatherStyle = st) } },
+                                        )
+                                        MinimalSwitchRow(
+                                            title = "Show City Name",
+                                            subtitle = "Display your current Horizon Weather location under the clock",
+                                            checked = config.minimalWeatherShowCity,
+                                            onCheckedChange = { on -> viewModel.updateConfig { it.copy(minimalWeatherShowCity = on) } },
+                                        )
+                                        OutlinedButton(
+                                            onClick = { HorizonWeatherBridge.openWeatherApp(context) },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) { Text("Open Horizon Weather") }
+                                    }
+                                }
                             }
                         }
                     }
@@ -549,7 +595,10 @@ fun MinimalHomeSettingsScreen(
 }
 
 @Composable
-private fun MinimalLivePreviewCard(config: LauncherConfig) {
+private fun MinimalLivePreviewCard(
+    config: LauncherConfig,
+    weatherPreviewText: String? = null,
+) {
     val scrimAlpha = (config.minimalScrimPercent.coerceIn(0, 85) / 100f)
     val previewFont = when (config.minimalFontStyle) {
         MinimalFontStyle.DEFAULT -> FontFamily.Default
@@ -703,7 +752,7 @@ private fun MinimalLivePreviewCard(config: LauncherConfig) {
                                                 .background(lineBrush),
                                         )
                                         Text(
-                                            text = "SUN • DEC 06 • 88%",
+                                            text = if (weatherPreviewText != null) "SUN • DEC 06 • 88% • $weatherPreviewText" else "SUN • DEC 06 • 88%",
                                             fontSize = 7.5.sp,
                                             fontFamily = previewFont,
                                             letterSpacing = 1.sp,
@@ -758,7 +807,13 @@ private fun MinimalLivePreviewCard(config: LauncherConfig) {
                                             horizontalArrangement = if (fullWidth) Arrangement.SpaceEvenly else Arrangement.spacedBy(6.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
-                                            listOf(timeLabel, "DEC 06", "88%").forEach { item ->
+                                            val previewItems = buildList {
+                                                add(timeLabel)
+                                                add("DEC 06")
+                                                add("88%")
+                                                if (weatherPreviewText != null) add(weatherPreviewText)
+                                            }
+                                            previewItems.forEach { item ->
                                                 Text(
                                                     text = item,
                                                     fontSize = 8.sp,
@@ -782,8 +837,9 @@ private fun MinimalLivePreviewCard(config: LauncherConfig) {
                             }
                         }
                         if (config.minimalShowDate && !hasIntegratedMeta) {
+                            val baseDate = if (config.minimalShowTodayInfo || config.minimalHideStatusBar) "Sun, 6 Dec  •  88%" else "Sunday, 6 December"
                             Text(
-                                text = if (config.minimalShowTodayInfo || config.minimalHideStatusBar) "Sun, 6 Dec  •  07:00  •  88%" else "Sunday, 6 December",
+                                text = if (weatherPreviewText != null) "$baseDate  •  $weatherPreviewText" else baseDate,
                                 fontSize = 10.sp,
                                 fontFamily = previewFont,
                                 color = Color.White.copy(alpha = 0.8f),

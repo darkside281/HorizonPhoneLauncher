@@ -104,6 +104,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.clearhome.launcher.data.CompanionWeatherData
+import com.clearhome.launcher.data.HorizonWeatherBridge
+import com.clearhome.launcher.data.rememberCompanionWeather
 import com.clearhome.launcher.model.AppEntry
 import com.clearhome.launcher.model.BadgeStyle
 import com.clearhome.launcher.model.DockItem
@@ -119,6 +122,7 @@ import com.clearhome.launcher.model.MinimalClockWeight
 import com.clearhome.launcher.model.MinimalFontStyle
 import com.clearhome.launcher.model.MinimalScrubberSide
 import com.clearhome.launcher.model.MinimalVerticalPosition
+import com.clearhome.launcher.model.MinimalWeatherStyle
 import com.clearhome.launcher.service.ActiveMediaState
 import com.clearhome.launcher.service.EmbeddedNotificationItem
 import com.clearhome.launcher.ui.components.toComposeShape
@@ -346,6 +350,20 @@ fun MinimalHomeScreen(
             bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it in 1..100 }
         }.getOrNull()
     }
+    val companionWeather by rememberCompanionWeather(enabled = config.minimalShowWeather)
+    val weatherCompactText = companionWeather?.let { w ->
+        "${HorizonWeatherBridge.conditionGlyph(w.conditionCode, w.isDay)} ${w.tempDisplay}"
+    }
+    val weatherExtraLine = companionWeather?.let { w ->
+        val showDetail = config.minimalWeatherStyle == MinimalWeatherStyle.DETAILED
+        val showCity = config.minimalWeatherShowCity && w.locationName.isNotBlank()
+        when {
+            showDetail && showCity -> "${w.locationName}  •  ${w.conditionShort}  •  H:${w.highDisplay} L:${w.lowDisplay}"
+            showDetail -> "${w.conditionLabel}  •  H:${w.highDisplay} L:${w.lowDisplay}"
+            showCity -> w.locationName
+            else -> null
+        }
+    }
 
     val iconSizeDp = (38f * config.minimalIconScalePercent.coerceIn(70, 125) / 100f).dp
     val scrimAlpha = (config.minimalScrimPercent.coerceIn(0, 85) / 100f)
@@ -535,7 +553,8 @@ fun MinimalHomeScreen(
                             config.minimalClockStyle == MinimalClockStyle.HORIZON
                         val hasDateOrTodayNonIntegrated = !hasIntegratedMeta && (
                             config.minimalShowDate ||
-                                (showBatteryLine && (nextAlarmStr != null || batteryPct != null))
+                                (showBatteryLine && (nextAlarmStr != null || batteryPct != null)) ||
+                                weatherCompactText != null
                         )
                         Spacer(modifier = Modifier.height(if (config.minimalHideStatusBar) 16.dp else 24.dp))
                         if (config.minimalClockAlignment == MinimalClockAlignment.FULL_WIDTH &&
@@ -560,6 +579,7 @@ fun MinimalHomeScreen(
                                     shortDayUpper = shortDayUpper,
                                     shortDateUpper = shortDateUpper,
                                     batteryPct = if (showBatteryLine) batteryPct else null,
+                                    weatherCompact = weatherCompactText,
                                     clockSp = config.minimalClockSize.sp,
                                     clockWeight = clockWeight,
                                     fontFamily = fontFamily,
@@ -579,12 +599,22 @@ fun MinimalHomeScreen(
                                             ),
                                         )
                                     }
-                                    if (showBatteryLine && (nextAlarmStr != null || batteryPct != null)) {
+                                    if (weatherCompactText != null || (showBatteryLine && (nextAlarmStr != null || batteryPct != null))) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
-                                            if (nextAlarmStr != null) {
+                                            if (weatherCompactText != null) {
+                                                Text(
+                                                    text = weatherCompactText,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    fontFamily = fontFamily,
+                                                    color = Color.White.copy(alpha = 0.90f),
+                                                    modifier = Modifier.clickable { HorizonWeatherBridge.openWeatherApp(context) },
+                                                )
+                                            }
+                                            if (showBatteryLine && nextAlarmStr != null) {
                                                 Row(
                                                     verticalAlignment = Alignment.CenterVertically,
                                                     horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -603,7 +633,7 @@ fun MinimalHomeScreen(
                                                     )
                                                 }
                                             }
-                                            if (batteryPct != null) {
+                                            if (showBatteryLine && batteryPct != null) {
                                                 Row(
                                                     verticalAlignment = Alignment.CenterVertically,
                                                     horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -624,6 +654,15 @@ fun MinimalHomeScreen(
                                             }
                                         }
                                     }
+                                    if (weatherExtraLine != null) {
+                                        Text(
+                                            text = weatherExtraLine,
+                                            fontSize = 11.sp,
+                                            fontFamily = fontFamily,
+                                            color = Color.White.copy(alpha = 0.76f),
+                                            modifier = Modifier.clickable { HorizonWeatherBridge.openWeatherApp(context) },
+                                        )
+                                    }
                                 }
                             }
                         } else {
@@ -640,10 +679,12 @@ fun MinimalHomeScreen(
                                         shortDayUpper = shortDayUpper,
                                         shortDateUpper = shortDateUpper,
                                         batteryPct = if (showBatteryLine) batteryPct else null,
+                                        weatherCompact = weatherCompactText,
                                         clockSp = config.minimalClockSize.sp,
                                         clockWeight = clockWeight,
                                         fontFamily = fontFamily,
                                         clockAlignment = config.minimalClockAlignment,
+                                        onWeatherClick = { HorizonWeatherBridge.openWeatherApp(context) },
                                     )
                                 }
                                 if (config.minimalShowDate && !hasIntegratedMeta) {
@@ -657,13 +698,25 @@ fun MinimalHomeScreen(
                                         ),
                                     )
                                 }
-                                if (showBatteryLine && (nextAlarmStr != null || (batteryPct != null && !hasIntegratedMeta))) {
+                                if ((showBatteryLine && (nextAlarmStr != null || (batteryPct != null && !hasIntegratedMeta))) ||
+                                    (weatherCompactText != null && !hasIntegratedMeta)
+                                ) {
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
-                                        if (nextAlarmStr != null) {
+                                        if (weatherCompactText != null && !hasIntegratedMeta) {
+                                            Text(
+                                                text = weatherCompactText,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                fontFamily = fontFamily,
+                                                color = Color.White.copy(alpha = 0.92f),
+                                                modifier = Modifier.clickable { HorizonWeatherBridge.openWeatherApp(context) },
+                                            )
+                                        }
+                                        if (showBatteryLine && nextAlarmStr != null) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -682,7 +735,7 @@ fun MinimalHomeScreen(
                                                 )
                                             }
                                         }
-                                        if (batteryPct != null && !hasIntegratedMeta) {
+                                        if (showBatteryLine && batteryPct != null && !hasIntegratedMeta) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -702,6 +755,16 @@ fun MinimalHomeScreen(
                                             }
                                         }
                                     }
+                                }
+                                if (weatherExtraLine != null) {
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Text(
+                                        text = weatherExtraLine,
+                                        fontSize = 12.sp,
+                                        fontFamily = fontFamily,
+                                        color = Color.White.copy(alpha = 0.80f),
+                                        modifier = Modifier.clickable { HorizonWeatherBridge.openWeatherApp(context) },
+                                    )
                                 }
                             }
                         }
@@ -1301,10 +1364,12 @@ private fun MinimalCustomClockHeader(
     shortDayUpper: String,
     shortDateUpper: String,
     batteryPct: Int?,
+    weatherCompact: String? = null,
     clockSp: Int,
     clockWeight: FontWeight,
     fontFamily: FontFamily,
     clockAlignment: MinimalClockAlignment,
+    onWeatherClick: (() -> Unit)? = null,
 ) {
     val shadow = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 2f), 6f)
     val editorialFullWidth = clockAlignment == MinimalClockAlignment.FULL_WIDTH
@@ -1334,6 +1399,10 @@ private fun MinimalCustomClockHeader(
                 if (batteryPct != null) {
                     append("  •  ")
                     append("$batteryPct%")
+                }
+                if (weatherCompact != null) {
+                    append("  •  ")
+                    append(weatherCompact)
                 }
             }
             val accentColor = MaterialTheme.colorScheme.primary
@@ -1384,6 +1453,9 @@ private fun MinimalCustomClockHeader(
                     maxLines = 1,
                     softWrap = false,
                     style = TextStyle(shadow = shadow),
+                    modifier = if (weatherCompact != null && onWeatherClick != null) {
+                        Modifier.clickable(onClick = onWeatherClick)
+                    } else Modifier,
                 )
             }
         }
@@ -1419,6 +1491,7 @@ private fun MinimalCustomClockHeader(
                 add(timeStr)
                 add(shortDateUpper)
                 if (batteryPct != null) add("$batteryPct%")
+                if (weatherCompact != null) add(weatherCompact)
             }
             Box(
                 modifier = if (editorialFullWidth) Modifier.fillMaxWidth() else Modifier,
@@ -1479,6 +1552,9 @@ private fun MinimalCustomClockHeader(
                             maxLines = 1,
                             softWrap = false,
                             style = TextStyle(shadow = shadow),
+                            modifier = if (item == weatherCompact && onWeatherClick != null) {
+                                Modifier.clickable(onClick = onWeatherClick)
+                            } else Modifier,
                         )
                     }
                 }

@@ -204,6 +204,12 @@ enum class MinimalClockAlignment(val displayName: String) {
 }
 
 @Serializable
+enum class MinimalWeatherStyle(val displayName: String) {
+    COMPACT("Compact"),
+    DETAILED("Detailed"),
+}
+
+@Serializable
 enum class IconShapeStyle(val displayName: String) {
     ROUNDED_SQUARE("Rounded Square"),
     SQUIRCLE("Squircle"),
@@ -489,6 +495,9 @@ data class LauncherConfig(
     val minimalClockAlignment: MinimalClockAlignment = MinimalClockAlignment.LEFT,
     val minimalHideStatusBar: Boolean = false,
     val minimalIconScalePercent: Int = 100,
+    val minimalShowWeather: Boolean = true,
+    val minimalWeatherStyle: MinimalWeatherStyle = MinimalWeatherStyle.COMPACT,
+    val minimalWeatherShowCity: Boolean = false,
     val hideStatusBar: Boolean = false,
     val minimalScrimPercent: Int = 35,
     val showWorkProfileHomePill: Boolean = false,
