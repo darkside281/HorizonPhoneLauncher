@@ -13,7 +13,7 @@
   <strong>No Paywalls or Pro Tiers</strong> &nbsp;·&nbsp;
   <strong>No Ads or Telemetry</strong> &nbsp;·&nbsp;
   <strong>Built-In GitHub Updater</strong> &nbsp;·&nbsp;
-  <strong>~3.2 MB APK</strong>
+  <strong>~3.4 MB APK</strong>
 </p>
 
 ---
@@ -30,8 +30,9 @@
 
 Every feature in Horizon Phone Launcher is unlocked from day one with no subscriptions, no license keys, and no tracking:
 
-- **Two Complete Home Screen Modes** — Switch anytime between **Classic Grid** (multi-page workspace, folders, interactive dock, and resizable widgets) and **Minimal List** (one-handed vertical Favorites with a live Clock & Date header and a right-edge `★` + `A–Z` alphabet scrubber).
-- **Interactive Workspace, Folders & Widgets** — Hold and drag apps, folders, and widgets across pages, drag icons straight out of open folders onto any grid cell, resize widgets on all 4 sides, and customize **Widget Rounded Corners** (`0dp–34dp`) and frame styles.
+- **Two Completely Independent Home Screen Modes** — Switch anytime between **Classic Grid** (multi-page workspace, folders, interactive dock, and resizable widgets — with automatic **Tablet Grid Support** up to `10×10` and landscape rotation) and **Minimal List** (one-handed vertical Favorites with **5 Custom Clock Styles** including the signature **Horizon** glowing-line clock & **Editorial** split-day clock, per-clock **Left / Center / Right / Full Width** alignment, **Wave Alphabet Scrubber**, optional **Scroll Up for All Apps**, **Embedded Notifications with Inline Reply**, **Auto-Hiding Media Card**, **Swipe-Right Shortcuts**, local **Today Info**, and per-mode **Hide Status Bar**). Settings in Minimal List and Classic Grid are 100% isolated so neither mode affects the other.
+- **Horizon Weather Companion (Optional)** — When **Horizon Weather** is installed alongside Horizon Phone Launcher, it is auto-detected to unlock live weather right by your Minimal List clock (**Compact** or **Detailed** style, optional city name, tap-to-open) — with zero network or location permissions required inside the launcher.
+- **Interactive Workspace, Folders & Widgets** — Hold and drag apps, folders, and widgets across pages, drag icons straight out of open folders onto any grid cell, resize widgets on all 4 sides, snap widgets with the **Top-Align** toggle, and customize **Widget Rounded Corners** (`0dp–34dp`) and frame styles.
 - **Lock Home Layout** — Lock your layout to prevent accidental moves while turning any app long-press into an instant **App Shortcuts** menu (e.g. Add Event, New Message, Compose).
 - **Smart App Drawer** — Choose between **Icon Grid** (Vertical with buttery-smooth right-side scrollbar & Quick Launch row, or Horizontal paged), **Auto-Categories**, and **Minimal Text List** — complete with hidden apps, toggleable search bar, and native Android App Shortcuts.
 - **Full Visual Customization, Icon Packs & Built-In Wallpaper Picker** — System, Light, Dark, and pure **OLED Black** themes, **Global + Per-App Icon Pack Support** (auto-detects installed Android icon packs with unthemed app fallback masking and individual icon overrides), percentage icon scaling (`70%–125%`), adaptive icon shapes (Rounded Square, Squircle, Circle, Teardrop, Sharp Square), wallpaper dimming, wallpaper scrolling, status bar icon coloring, custom App Drawer/Dock/Folder tints & opacity, plus a built-in **Horizon Wallpaper Picker** with 9 curated HD backdrops and full-screen pinch-to-zoom & drag-to-pan photo framing for Home and Lock screens.
@@ -75,4 +76,4 @@ New to Horizon? Check out the complete [**User Guide**](USER_GUIDE.md) for setup
 ./gradlew assembleRelease
 ```
 
-The minified release APK is written to `app/build/outputs/apk/release/app-release.apk` (~3.2 MB with R8 minification & resource shrinking).
+The minified release APK is written to `app/build/outputs/apk/release/app-release.apk` (~3.4 MB with R8 minification & resource shrinking).

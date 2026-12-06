@@ -45,16 +45,26 @@ Some Android features — such as **pausing/resuming Work Profile apps** and **n
 
 ## 2. Home Screen Modes
 
-Switch between two completely different home screen experiences anytime under **Horizon Settings → Workspace & Dock → Home Layout Mode** (or in the **Appearance** tab):
+Switch between two completely independent home screen experiences anytime using the **Classic Grid | Minimal List** bar at the top of **Horizon Settings** (settings in each mode are completely isolated so changing one never affects the other):
 
-### Classic Grid
-- Multi-page workspace (`1–6` pages) with configurable **Columns** (`3–7`) and **Rows** (`4–8`).
-- Supports apps, folders, resizable widgets, customizable dock, search bar placement (`Top`, `Above Dock`, `Below Dock`, or `None`), wallpaper scrolling, and infinite page looping.
+### Classic Grid (Phone & Tablet)
+- Multi-page workspace (`1–6` pages) with configurable **Columns** (`3–7` on phones, `3–10` on tablets) and **Rows** (`4–8` on phones, `4–10` on tablets), plus automatic landscape rotation support on tablets (`smallestScreenWidthDp >= 600`).
+- Supports apps, folders, resizable widgets (with per-widget **Top-Align** toggle), customizable dock (`3–10` icons on tablets), search bar placement (`Top`, `Above Dock`, `Below Dock`, or `None`), **Height Padding** (`None` / `Small` / `Medium` / `Large`), wallpaper scrolling, and infinite page looping.
+- Optional **Hide Status Bar on Home** under **Appearance** (always restored by default when switching back from Minimal List).
 
 ### Minimal List
-- Clean, one-handed home screen featuring a live **Clock & Date** header and a vertical **Favorites** list (automatically built from your Dock and Page 1 apps).
-- Glide your thumb along the right-edge **`★` + `A–Z` alphabet scrubber** to jump straight to any installed app inline without opening a separate drawer.
-- Quick **Search** and **Settings** pills sit neatly at the bottom.
+Open **Horizon Settings → Minimal List Home** for a dedicated 4-tab editor (**Clock**, **Favorites**, **Layout**, **Features**) with a pinned **Live Preview** at the top:
+- **Clock, Date & Typography (`Clock` tab):**
+  - **5 Custom Clock Styles:** **Classic**, **Horizon** (signature glowing horizon line separating time from day/date/battery), **Dual-Tone**, **Editorial** (split-day cutout with architectural hairline framing), and **Stacked**.
+  - **Clock Alignment:** Position any clock independently **Left**, **Center**, **Right**, or **Full Width** regardless of your app list alignment.
+  - **Typography & Status:** Choose **Font Style** (`Default`, `Serif`, `Mono`), **Clock Format**, **Clock Size**, **Clock Weight**, local **Today Info** (next alarm + battery %), and per-mode **Hide Status Bar** (automatically shows battery % under your clock).
+  - **Horizon Weather Companion *(auto-unlocked when Horizon Weather is installed)*:** Displays live temperature & weather icon right alongside your clock (**Compact** or **Detailed** Hi/Lo + optional **City Name**, tap to open Horizon Weather) using zero network or location permissions in the launcher. Hidden automatically when Horizon Weather is not installed.
+- **Inline Favorites Manager (`Favorites` tab):**
+  - Search, pin/unpin, and reorder favorites with Up/Down arrows directly inside the tab (all pinned favorites display without clipping), plus toggle **Show App Icons** off for pure text-only minimal mode.
+- **One-Handed Reach & Sizing (`Layout` tab):**
+  - Place the **Wave Alphabet Scrubber** on the **Left**, **Right**, or **Hidden**; align the app list **Left / Center / Right** and **Top / Center / Bottom**; customize **App Label Size**, **Row Spacing**, independent **App Icon Size**, and **Background Overlay Darkness**.
+- **Smart Cards & Controls (`Features` tab):**
+  - **Auto-Hiding Media Card** (appears below the clock only while music or podcasts play), **Embedded Notifications & Inline Reply** (read and reply to messages right under your favorites), **Swipe-Right App Shortcuts**, **Scroll Up for All Apps** toggle, and **Show Bottom Search & Settings Bar** toggle.
 
 ---
 
@@ -73,8 +83,8 @@ Switch between two completely different home screen experiences anytime under **
 - **Rename:** Open a folder and tap its title, or long-press the folder → **Rename**.
 
 ### Widgets
-- **Add a widget:** Long-press empty space on Home → **Add Widget**, search or browse by app, and tap any size button (`2×1`, `2×2`, `4×1`, `4×2`, or tap the card for its default size).
-- **Resize a widget:** Long-press the widget → **Resize** (or hold still until the resize handles appear), then drag any of the **4 edge handles** (top, bottom, left, right). Tap outside the widget when finished.
+- **Add a widget:** Long-press empty space on Home → **Add Widget** (groups start collapsed for fast browsing), search or expand an app, and tap any size button (`2×1`, `2×2`, `4×1`, `4×2`, or tap the card for its default size).
+- **Resize & Top-Align a widget:** Long-press the widget → **Resize** (or hold still until the resize handles appear), then drag any of the **4 edge handles** (top, bottom, left, right). Use the **Top** button in the resize toolbar to snap a widget cleanly to the top of its grid bounds, or tap outside / **Done** when finished.
 - **Widget Rounded Corners:** Customize corner roundness (`0dp` Sharp up to `34dp` Extra Round) under **Horizon Settings → Appearance → Widget Corners**.
 - **Tap to Restore Widget (After Backup Restore):** If you restore a Horizon JSON backup after a fresh install or on a new phone, Android revokes old widget IDs. Horizon preserves each widget's page, grid position, and size as a **Tap to Restore Widget** card — tap it to re-bind the widget right back in place (opening its config screen automatically if needed), or long-press to remove it.
 
@@ -194,7 +204,7 @@ Under **Horizon Settings → Notification Badges**:
 ## 10. Backup, Restore & Importing Layouts
 
 Under **Horizon Settings → Backup & Reset**:
-- **Local JSON Backup:** Tap **Export** to save your complete layout, folders, widgets, dock, hidden apps, gestures, and theme settings as a local `.json` file. Tap **Restore** anytime to reload it — any restored widgets appear as **Tap to Restore Widget** placeholders so you can re-bind them in place with a single tap.
+- **Local JSON Backup:** Tap **Export** to save your complete layout, folders, widgets (including `Top-Align`), dock, hidden apps, Minimal List Home & Horizon Weather Companion settings, gestures, and theme settings as a local `.json` file. Tap **Restore** anytime to reload it — any restored widgets appear as **Tap to Restore Widget** placeholders so you can re-bind them in place with a single tap.
 - **Import from Another Launcher:**
   - **Import Launcher Backup File** — Pick a backup file exported by another Android launcher (`.zip` / backup archives containing a Launcher3 SQLite database, standalone `.db`, `.xml`, or `.json`) to bring over your apps, folders, and dock.
   - **Scan Installed Launchers** — Checks installed home apps for readable layout providers (modern stock launchers restrict direct database access via Android's sandbox, so exporting a backup file is recommended).
