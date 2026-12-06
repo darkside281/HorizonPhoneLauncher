@@ -54,8 +54,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -435,10 +443,41 @@ private fun MinimalLivePreviewCard(config: LauncherConfig) {
                         }
                         MinimalClockStyle.EDITORIAL -> {
                             Box(contentAlignment = Alignment.Center) {
-                                Text("SUN", fontSize = 26.sp, fontWeight = FontWeight.Thin, fontFamily = previewFont, letterSpacing = 3.sp, color = Color.White.copy(alpha = 0.35f))
-                                Surface(shape = RoundedCornerShape(4.dp), color = Color.Black.copy(alpha = 0.45f)) {
-                                    Text("$timeLabel  DEC 06  88%", fontSize = 8.sp, fontFamily = previewFont, color = Color.White, modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp))
-                                }
+                                Text(
+                                    text = "SUN",
+                                    fontSize = 30.sp,
+                                    fontWeight = FontWeight.Light,
+                                    fontFamily = previewFont,
+                                    letterSpacing = 4.sp,
+                                    color = Color.White.copy(alpha = 0.90f),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    style = TextStyle(
+                                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                    ),
+                                    modifier = Modifier
+                                        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                                        .drawWithContent {
+                                            drawContent()
+                                            val bandHeight = (size.height * 0.36f).coerceAtLeast(11.dp.toPx())
+                                            drawRect(
+                                                color = Color.Black,
+                                                topLeft = Offset(0f, (size.height - bandHeight) / 2f),
+                                                size = Size(size.width, bandHeight),
+                                                blendMode = BlendMode.DstOut,
+                                            )
+                                        },
+                                )
+                                Text(
+                                    text = "$timeLabel  DEC 06  88%",
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    fontFamily = previewFont,
+                                    letterSpacing = 0.8.sp,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
                             }
                         }
                         MinimalClockStyle.STACKED -> {

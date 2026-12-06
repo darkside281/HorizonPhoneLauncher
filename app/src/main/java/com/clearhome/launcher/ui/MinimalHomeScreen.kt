@@ -77,11 +77,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -92,6 +96,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -315,7 +321,9 @@ fun MinimalHomeScreen(
         SimpleDateFormat("mm", Locale.getDefault()).format(Date(currentTimeMillis))
     }
     val shortDayUpper = remember(currentTimeMillis) {
-        SimpleDateFormat("EEE", Locale.getDefault()).format(Date(currentTimeMillis)).uppercase(Locale.getDefault())
+        SimpleDateFormat("EEE", Locale.getDefault()).format(Date(currentTimeMillis))
+            .uppercase(Locale.getDefault())
+            .trimEnd('.')
     }
     val shortDateUpper = remember(currentTimeMillis) {
         SimpleDateFormat("MMM dd", Locale.getDefault()).format(Date(currentTimeMillis)).uppercase(Locale.getDefault())
@@ -1231,47 +1239,55 @@ private fun MinimalCustomClockHeader(
         }
 
         MinimalClockStyle.EDITORIAL -> {
-            val boxAlign = when (alignment) {
-                MinimalAlignment.LEFT -> Alignment.CenterStart
-                MinimalAlignment.CENTER -> Alignment.Center
-                MinimalAlignment.RIGHT -> Alignment.CenterEnd
+            val infoLine = buildString {
+                append(timeStr)
+                append("   ")
+                append(shortDateUpper)
+                if (batteryPct != null) {
+                    append("   ")
+                    append("$batteryPct%")
+                }
             }
             Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = boxAlign,
+                contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = shortDayUpper,
-                    fontSize = (clockSp * 1.45f).sp,
-                    fontWeight = FontWeight.Thin,
+                    fontSize = (clockSp * 1.55f).sp,
+                    fontWeight = FontWeight.Light,
                     fontFamily = fontFamily,
-                    letterSpacing = 6.sp,
-                    color = Color.White.copy(alpha = 0.34f),
+                    letterSpacing = 8.sp,
+                    color = Color.White.copy(alpha = 0.90f),
                     maxLines = 1,
+                    softWrap = false,
+                    style = TextStyle(
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        shadow = shadow,
+                    ),
+                    modifier = Modifier
+                        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                        .drawWithContent {
+                            drawContent()
+                            val bandHeight = (size.height * 0.34f).coerceAtLeast(24.dp.toPx())
+                            drawRect(
+                                color = Color.Black,
+                                topLeft = Offset(0f, (size.height - bandHeight) / 2f),
+                                size = Size(size.width, bandHeight),
+                                blendMode = BlendMode.DstOut,
+                            )
+                        },
                 )
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = Color.Black.copy(alpha = 0.42f),
-                ) {
-                    val infoLine = buildString {
-                        append(timeStr)
-                        append("   ")
-                        append(shortDateUpper)
-                        if (batteryPct != null) {
-                            append("   ")
-                            append("$batteryPct%")
-                        }
-                    }
-                    Text(
-                        text = infoLine,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = fontFamily,
-                        letterSpacing = 1.5.sp,
-                        color = Color.White,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    )
-                }
+                Text(
+                    text = infoLine,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    fontFamily = fontFamily,
+                    letterSpacing = 1.6.sp,
+                    color = Color.White,
+                    maxLines = 1,
+                    softWrap = false,
+                    style = TextStyle(shadow = shadow),
+                )
             }
         }
 
