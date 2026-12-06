@@ -27,8 +27,6 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -43,7 +41,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -109,8 +106,34 @@ fun MinimalHomeSettingsScreen(
     val config by viewModel.config.collectAsState()
     val allApps by viewModel.allApps.collectAsState()
     val appsByKey by viewModel.appsByKey.collectAsState()
-    var showFavoritesDialog by remember { mutableStateOf(false) }
     var activeTab by remember { mutableStateOf(MinimalSettingsTab.CLOCK) }
+    var favSearch by remember { mutableStateOf("") }
+
+    val selectedFavKeys = remember(config.minimalFavoriteAppKeys, config.dockItems, config.homeItems) {
+        if (config.minimalFavoriteAppKeys.isNotEmpty()) {
+            config.minimalFavoriteAppKeys
+        } else {
+            buildList {
+                config.dockItems.sortedBy { it.position }.forEach { item ->
+                    if (item is DockItem.DockApp) add(item.appKey)
+                }
+                config.homeItems.filter { it.page == 0 }.sortedWith(compareBy({ it.row }, { it.col })).forEach { item ->
+                    if (item is HomeItem.AppShortcut && item.appKey !in this) add(item.appKey)
+                }
+            }
+        }
+    }
+    val selectedFavSet = remember(selectedFavKeys) { selectedFavKeys.toSet() }
+    val filteredPinnedKeys = remember(selectedFavKeys, appsByKey, favSearch) {
+        val q = favSearch.trim()
+        if (q.isBlank()) selectedFavKeys
+        else selectedFavKeys.filter { key -> appsByKey[key]?.label?.contains(q, ignoreCase = true) == true }
+    }
+    val filteredOtherApps = remember(allApps, selectedFavSet, favSearch) {
+        val q = favSearch.trim()
+        allApps.filter { it.key !in selectedFavSet && it.key != AppRepository.HORIZON_SETTINGS_KEY }
+            .let { list -> if (q.isBlank()) list else list.filter { it.label.contains(q, ignoreCase = true) } }
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -273,38 +296,134 @@ fun MinimalHomeSettingsScreen(
 
                     MinimalSettingsTab.FAVORITES -> {
                         item {
-                            val activeFavCount = if (config.minimalFavoriteAppKeys.isNotEmpty()) {
-                                config.minimalFavoriteAppKeys.size
-                            } else {
-                                config.dockItems.count { it is DockItem.DockApp } +
-                                    config.homeItems.count { it.page == 0 && it is HomeItem.AppShortcut }
-                            }
-                            MinimalSettingsCard(title = "Pinned Favorites") {
-                                FilledTonalButton(
-                                    onClick = { showFavoritesDialog = true },
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Icon(Icons.Default.Star, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("Manage & Reorder Favorites ($activeFavCount)")
-                                }
-                                HorizontalDivider()
+                            MinimalSettingsCard(title = "Display") {
                                 MinimalSwitchRow(
                                     title = "Show App Icons",
                                     subtitle = "Turn off for pure text-only minimal mode",
                                     checked = config.minimalShowIcons,
                                     onCheckedChange = { on -> viewModel.updateConfig { it.copy(minimalShowIcons = on) } },
                                 )
-                            }
-                        }
-                        if (config.minimalFavoriteAppKeys.isEmpty()) {
-                            item {
-                                MinimalSettingsCard(title = "Auto-Filled Favorites") {
+                                if (config.minimalFavoriteAppKeys.isEmpty()) {
+                                    HorizontalDivider()
                                     MinimalSliderRow(
                                         label = "Max Auto-Filled Apps",
                                         value = config.minimalMaxFavorites.coerceIn(4, 20),
                                         range = 4..20,
                                         onValueChange = { n -> viewModel.updateConfig { it.copy(minimalMaxFavorites = n) } },
+                                    )
+                                }
+                            }
+                        }
+                        item {
+                            OutlinedTextField(
+                                value = favSearch,
+                                onValueChange = { favSearch = it },
+                                placeholder = { Text("Search apps to pin or unpin...") },
+                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                                trailingIcon = {
+                                    if (favSearch.isNotEmpty()) {
+                                        IconButton(onClick = { favSearch = "" }) {
+                                            Icon(Icons.Default.Close, contentDescription = "Clear")
+                                        }
+                                    }
+                                },
+                                singleLine = true,
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        if (filteredPinnedKeys.isNotEmpty()) {
+                            item {
+                                Text(
+                                    text = "Pinned Order (${selectedFavKeys.size})",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                                )
+                            }
+                            items(filteredPinnedKeys, key = { "fav_$it" }) { key ->
+                                val app = appsByKey[key] ?: return@items
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f))
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    app.icon?.let { bmp ->
+                                        Image(
+                                            bitmap = bmp,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)),
+                                        )
+                                    }
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(
+                                        text = app.label,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    IconButton(
+                                        onClick = { viewModel.moveMinimalFavorite(key, -1) },
+                                        modifier = Modifier.size(32.dp),
+                                    ) {
+                                        Icon(Icons.Default.ArrowUpward, contentDescription = "Move up", modifier = Modifier.size(18.dp))
+                                    }
+                                    IconButton(
+                                        onClick = { viewModel.moveMinimalFavorite(key, 1) },
+                                        modifier = Modifier.size(32.dp),
+                                    ) {
+                                        Icon(Icons.Default.ArrowDownward, contentDescription = "Move down", modifier = Modifier.size(18.dp))
+                                    }
+                                    Checkbox(
+                                        checked = true,
+                                        onCheckedChange = { viewModel.toggleMinimalFavorite(key) },
+                                    )
+                                }
+                            }
+                        }
+                        if (filteredOtherApps.isNotEmpty()) {
+                            item {
+                                Text(
+                                    text = "All Other Apps",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 2.dp),
+                                )
+                            }
+                            items(filteredOtherApps, key = { "other_${it.key}" }) { app ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                        .clickable { viewModel.toggleMinimalFavorite(app.key) }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    app.icon?.let { bmp ->
+                                        Image(
+                                            bitmap = bmp,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)),
+                                        )
+                                    }
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(
+                                        text = app.label,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Checkbox(
+                                        checked = false,
+                                        onCheckedChange = { viewModel.toggleMinimalFavorite(app.key) },
                                     )
                                 }
                             }
@@ -416,17 +535,6 @@ fun MinimalHomeSettingsScreen(
                 }
             }
         }
-    }
-
-    if (showFavoritesDialog) {
-        MinimalFavoritesPickerDialog(
-            config = config,
-            allApps = allApps,
-            appsByKey = appsByKey,
-            onToggle = { viewModel.toggleMinimalFavorite(it) },
-            onMove = { key, delta -> viewModel.moveMinimalFavorite(key, delta) },
-            onDismiss = { showFavoritesDialog = false },
-        )
     }
 }
 
@@ -702,151 +810,6 @@ private fun MiniScrubberPreview() {
             Text(ch, fontSize = 8.sp, color = Color.White.copy(alpha = 0.75f))
         }
     }
-}
-
-@Composable
-private fun MinimalFavoritesPickerDialog(
-    config: LauncherConfig,
-    allApps: List<com.clearhome.launcher.model.AppEntry>,
-    appsByKey: Map<String, com.clearhome.launcher.model.AppEntry>,
-    onToggle: (String) -> Unit,
-    onMove: (String, Int) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var search by remember { mutableStateOf("") }
-    val selectedKeys = remember(config.minimalFavoriteAppKeys, config.dockItems, config.homeItems) {
-        if (config.minimalFavoriteAppKeys.isNotEmpty()) {
-            config.minimalFavoriteAppKeys
-        } else {
-            buildList {
-                config.dockItems.sortedBy { it.position }.forEach { item ->
-                    if (item is DockItem.DockApp) add(item.appKey)
-                }
-                config.homeItems.filter { it.page == 0 }.sortedWith(compareBy({ it.row }, { it.col })).forEach { item ->
-                    if (item is HomeItem.AppShortcut && item.appKey !in this) add(item.appKey)
-                }
-            }
-        }
-    }
-    val selectedSet = selectedKeys.toSet()
-    val otherApps = remember(allApps, selectedSet, search) {
-        val q = search.trim()
-        allApps.filter { it.key !in selectedSet && it.key != AppRepository.HORIZON_SETTINGS_KEY }
-            .let { list -> if (q.isBlank()) list else list.filter { it.label.contains(q, ignoreCase = true) } }
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Minimal List Favorites") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = search,
-                    onValueChange = { search = it },
-                    placeholder = { Text("Search apps to pin...") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (search.isNotEmpty()) {
-                            IconButton(onClick = { search = "" }) {
-                                Icon(Icons.Default.Close, contentDescription = "Clear")
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(320.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    if (selectedKeys.isNotEmpty() && search.isBlank()) {
-                        item {
-                            Text(
-                                text = "Pinned Order (${selectedKeys.size})",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                        items(selectedKeys, key = { "fav_$it" }) { key ->
-                            val app = appsByKey[key] ?: return@items
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f))
-                                    .padding(horizontal = 6.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                app.icon?.let { bmp ->
-                                    Image(
-                                        bitmap = bmp,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)),
-                                    )
-                                }
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    text = app.label,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                IconButton(onClick = { onMove(key, -1) }, modifier = Modifier.size(30.dp)) {
-                                    Icon(Icons.Default.ArrowUpward, contentDescription = "Move up", modifier = Modifier.size(16.dp))
-                                }
-                                IconButton(onClick = { onMove(key, 1) }, modifier = Modifier.size(30.dp)) {
-                                    Icon(Icons.Default.ArrowDownward, contentDescription = "Move down", modifier = Modifier.size(16.dp))
-                                }
-                                Checkbox(checked = true, onCheckedChange = { onToggle(key) })
-                            }
-                        }
-                        item {
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                text = "All Other Apps",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    items(otherApps, key = { "other_${it.key}" }) { app ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { onToggle(app.key) }
-                                .padding(horizontal = 6.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            app.icon?.let { bmp ->
-                                Image(
-                                    bitmap = bmp,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)),
-                                )
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = app.label,
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Checkbox(checked = false, onCheckedChange = { onToggle(app.key) })
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Done") }
-        },
-    )
 }
 
 @Composable
