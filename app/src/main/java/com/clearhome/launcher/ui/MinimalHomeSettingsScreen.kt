@@ -87,9 +87,16 @@ import com.clearhome.launcher.model.MinimalTextSize
 import com.clearhome.launcher.model.MinimalVerticalPosition
 import kotlin.math.roundToInt
 
+private enum class MinimalSettingsTab(val label: String) {
+    CLOCK("Clock"),
+    FAVORITES("Favorites"),
+    LAYOUT("Layout"),
+    FEATURES("Features"),
+}
+
 /**
  * Dedicated settings page for Minimal List Home, with a pinned live preview at the top
- * and independent Favorites management, Clock/Date, one-handed layout, and readability controls.
+ * and clean tabbed sections for Clock, Favorites, Layout, and Features.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -103,6 +110,7 @@ fun MinimalHomeSettingsScreen(
     val allApps by viewModel.allApps.collectAsState()
     val appsByKey by viewModel.appsByKey.collectAsState()
     var showFavoritesDialog by remember { mutableStateOf(false) }
+    var activeTab by remember { mutableStateOf(MinimalSettingsTab.CLOCK) }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -126,9 +134,50 @@ fun MinimalHomeSettingsScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
             ) {
                 MinimalLivePreviewCard(config = config)
+            }
+
+            // Segmented Category Tabs directly under the Live Preview
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    MinimalSettingsTab.entries.forEach { tab ->
+                        val selected = tab == activeTab
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { activeTab = tab },
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = tab.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             LazyColumn(
@@ -138,218 +187,231 @@ fun MinimalHomeSettingsScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                // Quick Mode Switcher
-                item {
-                    MinimalSettingsCard(title = "Home Layout Mode") {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            OutlinedButton(
-                                onClick = {
-                                    viewModel.updateConfig { it.copy(homeLayoutMode = HomeLayoutMode.CLASSIC_GRID) }
-                                    onSwitchedToClassicGrid()
-                                },
-                                modifier = Modifier.weight(1f),
-                            ) { Text("Classic Grid") }
-                            FilledTonalButton(
-                                onClick = {},
-                                modifier = Modifier.weight(1f),
-                            ) { Text("Minimal List", fontWeight = FontWeight.Bold) }
+                when (activeTab) {
+                    MinimalSettingsTab.CLOCK -> {
+                        item {
+                            MinimalSettingsCard(title = "Header Elements") {
+                                MinimalSwitchRow(
+                                    title = "Show Clock",
+                                    checked = config.minimalShowClock,
+                                    onCheckedChange = { on -> viewModel.updateConfig { it.copy(minimalShowClock = on) } },
+                                )
+                                MinimalSwitchRow(
+                                    title = "Show Date",
+                                    checked = config.minimalShowDate,
+                                    onCheckedChange = { on -> viewModel.updateConfig { it.copy(minimalShowDate = on) } },
+                                )
+                                MinimalSwitchRow(
+                                    title = "Show Today Info (Next Alarm & Battery)",
+                                    subtitle = "100% local status strip right below the date",
+                                    checked = config.minimalShowTodayInfo,
+                                    onCheckedChange = { on -> viewModel.updateConfig { it.copy(minimalShowTodayInfo = on) } },
+                                )
+                                HorizontalDivider()
+                                MinimalSwitchRow(
+                                    title = "Hide Status Bar",
+                                    subtitle = "Full-screen look — automatically shows battery % under your clock (swipe down from top to peek)",
+                                    checked = config.hideStatusBar,
+                                    onCheckedChange = { hide -> viewModel.updateConfig { it.copy(hideStatusBar = hide) } },
+                                )
+                            }
                         }
-                    }
-                }
-
-                // Favorites Card
-                item {
-                    val activeFavCount = if (config.minimalFavoriteAppKeys.isNotEmpty()) {
-                        config.minimalFavoriteAppKeys.size
-                    } else {
-                        config.dockItems.count { it is DockItem.DockApp } +
-                            config.homeItems.count { it.page == 0 && it is HomeItem.AppShortcut }
-                    }
-                    MinimalSettingsCard(title = "Favorites") {
-                        FilledTonalButton(
-                            onClick = { showFavoritesDialog = true },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Icon(Icons.Default.Star, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Manage & Reorder Favorites ($activeFavCount)")
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        MinimalSliderRow(
-                            label = "Max Favorites Shown",
-                            value = config.minimalMaxFavorites.coerceIn(4, 20),
-                            range = 4..20,
-                            onValueChange = { n -> viewModel.updateConfig { it.copy(minimalMaxFavorites = n) } },
-                        )
-                        HorizontalDivider()
-                        MinimalSwitchRow(
-                            title = "Show App Icons",
-                            subtitle = "Turn off for pure text-only minimal mode",
-                            checked = config.minimalShowIcons,
-                            onCheckedChange = { on -> viewModel.updateConfig { it.copy(minimalShowIcons = on) } },
-                        )
-                    }
-                }
-
-                // Clock & Date Card
-                item {
-                    MinimalSettingsCard(title = "Clock, Date & Typography") {
-                        MinimalSwitchRow(
-                            title = "Show Clock",
-                            checked = config.minimalShowClock,
-                            onCheckedChange = { on -> viewModel.updateConfig { it.copy(minimalShowClock = on) } },
-                        )
-                        MinimalSwitchRow(
-                            title = "Show Date",
-                            checked = config.minimalShowDate,
-                            onCheckedChange = { on -> viewModel.updateConfig { it.copy(minimalShowDate = on) } },
-                        )
-                        MinimalSwitchRow(
-                            title = "Show Today Info (Next Alarm & Battery)",
-                            subtitle = "100% local status strip right below the date",
-                            checked = config.minimalShowTodayInfo,
-                            onCheckedChange = { on -> viewModel.updateConfig { it.copy(minimalShowTodayInfo = on) } },
-                        )
                         if (config.minimalShowClock) {
-                            HorizontalDivider()
-                            MinimalChoiceRow(
-                                label = "Clock Style",
-                                options = MinimalClockStyle.entries,
-                                selected = config.minimalClockStyle,
-                                labelOf = { it.displayName },
-                                onSelect = { st -> viewModel.updateConfig { it.copy(minimalClockStyle = st) } },
-                            )
-                            MinimalChoiceRow(
-                                label = "Clock Alignment",
-                                options = MinimalClockAlignment.entries,
-                                selected = config.minimalClockAlignment,
-                                labelOf = { it.displayName },
-                                onSelect = { align -> viewModel.updateConfig { it.copy(minimalClockAlignment = align) } },
-                            )
-                            MinimalChoiceRow(
-                                label = "Clock Format",
-                                options = MinimalClockFormat.entries,
-                                selected = config.minimalClockFormat,
-                                labelOf = { it.displayName },
-                                onSelect = { fmt -> viewModel.updateConfig { it.copy(minimalClockFormat = fmt) } },
-                            )
-                            MinimalChoiceRow(
-                                label = "Clock Size",
-                                options = MinimalClockSize.entries,
-                                selected = config.minimalClockSize,
-                                labelOf = { it.displayName },
-                                onSelect = { sz -> viewModel.updateConfig { it.copy(minimalClockSize = sz) } },
-                            )
-                            MinimalChoiceRow(
-                                label = "Clock Weight",
-                                options = MinimalClockWeight.entries,
-                                selected = config.minimalClockWeight,
-                                labelOf = { it.displayName },
-                                onSelect = { w -> viewModel.updateConfig { it.copy(minimalClockWeight = w) } },
-                            )
+                            item {
+                                MinimalSettingsCard(title = "Clock Style & Placement") {
+                                    MinimalChoiceRow(
+                                        label = "Clock Style",
+                                        options = MinimalClockStyle.entries,
+                                        selected = config.minimalClockStyle,
+                                        labelOf = { it.displayName },
+                                        onSelect = { st -> viewModel.updateConfig { it.copy(minimalClockStyle = st) } },
+                                    )
+                                    MinimalChoiceRow(
+                                        label = "Clock Alignment",
+                                        options = MinimalClockAlignment.entries,
+                                        selected = config.minimalClockAlignment,
+                                        labelOf = { it.displayName },
+                                        onSelect = { align -> viewModel.updateConfig { it.copy(minimalClockAlignment = align) } },
+                                    )
+                                    HorizontalDivider()
+                                    MinimalChoiceRow(
+                                        label = "Clock Format",
+                                        options = MinimalClockFormat.entries,
+                                        selected = config.minimalClockFormat,
+                                        labelOf = { it.displayName },
+                                        onSelect = { fmt -> viewModel.updateConfig { it.copy(minimalClockFormat = fmt) } },
+                                    )
+                                    MinimalChoiceRow(
+                                        label = "Clock Size",
+                                        options = MinimalClockSize.entries,
+                                        selected = config.minimalClockSize,
+                                        labelOf = { it.displayName },
+                                        onSelect = { sz -> viewModel.updateConfig { it.copy(minimalClockSize = sz) } },
+                                    )
+                                    MinimalChoiceRow(
+                                        label = "Clock Weight",
+                                        options = MinimalClockWeight.entries,
+                                        selected = config.minimalClockWeight,
+                                        labelOf = { it.displayName },
+                                        onSelect = { w -> viewModel.updateConfig { it.copy(minimalClockWeight = w) } },
+                                    )
+                                }
+                            }
                         }
-                        HorizontalDivider()
-                        MinimalChoiceRow(
-                            label = "Font Style",
-                            options = MinimalFontStyle.entries,
-                            selected = config.minimalFontStyle,
-                            labelOf = { it.displayName },
-                            onSelect = { f -> viewModel.updateConfig { it.copy(minimalFontStyle = f) } },
-                        )
+                        item {
+                            MinimalSettingsCard(title = "Typography") {
+                                MinimalChoiceRow(
+                                    label = "Font Style",
+                                    options = MinimalFontStyle.entries,
+                                    selected = config.minimalFontStyle,
+                                    labelOf = { it.displayName },
+                                    onSelect = { f -> viewModel.updateConfig { it.copy(minimalFontStyle = f) } },
+                                )
+                            }
+                        }
                     }
-                }
 
-                // One-Handed Layout & Ergonomics
-                item {
-                    MinimalSettingsCard(title = "Layout & One-Handed Reach") {
-                        MinimalChoiceRow(
-                            label = "Alphabet Scrubber",
-                            options = MinimalScrubberSide.entries,
-                            selected = config.minimalScrubberSide,
-                            labelOf = { it.displayName },
-                            onSelect = { side -> viewModel.updateConfig { it.copy(minimalScrubberSide = side) } },
-                        )
-                        HorizontalDivider()
-                        MinimalChoiceRow(
-                            label = "List Alignment",
-                            options = MinimalAlignment.entries,
-                            selected = config.minimalAlignment,
-                            labelOf = { it.displayName },
-                            onSelect = { align -> viewModel.updateConfig { it.copy(minimalAlignment = align) } },
-                        )
-                        MinimalChoiceRow(
-                            label = "Vertical Position",
-                            options = MinimalVerticalPosition.entries,
-                            selected = config.minimalVerticalPosition,
-                            labelOf = { it.displayName },
-                            onSelect = { pos -> viewModel.updateConfig { it.copy(minimalVerticalPosition = pos) } },
-                        )
-                        HorizontalDivider()
-                        MinimalChoiceRow(
-                            label = "Text Size",
-                            options = MinimalTextSize.entries,
-                            selected = config.minimalTextSize,
-                            labelOf = { it.displayName },
-                            onSelect = { sz -> viewModel.updateConfig { it.copy(minimalTextSize = sz) } },
-                        )
-                        MinimalChoiceRow(
-                            label = "Row Spacing",
-                            options = MinimalRowSpacing.entries,
-                            selected = config.minimalRowSpacing,
-                            labelOf = { it.displayName },
-                            onSelect = { sp -> viewModel.updateConfig { it.copy(minimalRowSpacing = sp) } },
-                        )
+                    MinimalSettingsTab.FAVORITES -> {
+                        item {
+                            val activeFavCount = if (config.minimalFavoriteAppKeys.isNotEmpty()) {
+                                config.minimalFavoriteAppKeys.size
+                            } else {
+                                config.dockItems.count { it is DockItem.DockApp } +
+                                    config.homeItems.count { it.page == 0 && it is HomeItem.AppShortcut }
+                            }
+                            MinimalSettingsCard(title = "Pinned Favorites") {
+                                FilledTonalButton(
+                                    onClick = { showFavoritesDialog = true },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Icon(Icons.Default.Star, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Manage & Reorder Favorites ($activeFavCount)")
+                                }
+                                HorizontalDivider()
+                                MinimalSwitchRow(
+                                    title = "Show App Icons",
+                                    subtitle = "Turn off for pure text-only minimal mode",
+                                    checked = config.minimalShowIcons,
+                                    onCheckedChange = { on -> viewModel.updateConfig { it.copy(minimalShowIcons = on) } },
+                                )
+                            }
+                        }
+                        if (config.minimalFavoriteAppKeys.isEmpty()) {
+                            item {
+                                MinimalSettingsCard(title = "Auto-Filled Favorites") {
+                                    MinimalSliderRow(
+                                        label = "Max Auto-Filled Apps",
+                                        value = config.minimalMaxFavorites.coerceIn(4, 20),
+                                        range = 4..20,
+                                        onValueChange = { n -> viewModel.updateConfig { it.copy(minimalMaxFavorites = n) } },
+                                    )
+                                }
+                            }
+                        }
                     }
-                }
 
-                // Controls & Readability
-                item {
-                    MinimalSettingsCard(title = "Controls & Readability") {
-                        MinimalSwitchRow(
-                            title = "Hide Status Bar",
-                            subtitle = "Full-screen clean look — automatically shows battery % under your clock (swipe down from top to peek)",
-                            checked = config.hideStatusBar,
-                            onCheckedChange = { hide -> viewModel.updateConfig { it.copy(hideStatusBar = hide) } },
-                        )
-                        HorizontalDivider()
-                        MinimalSwitchRow(
-                            title = "Auto-Hiding Media Card",
-                            subtitle = "Shows playback controls below the clock only while music or podcasts play",
-                            checked = config.minimalShowMediaCard,
-                            onCheckedChange = { on -> viewModel.updateConfig { it.copy(minimalShowMediaCard = on) } },
-                        )
-                        HorizontalDivider()
-                        MinimalSwitchRow(
-                            title = "Embedded Notifications & Inline Reply",
-                            subtitle = "Read and reply to messages right under your favorites (requires Notification Access)",
-                            checked = config.minimalShowEmbeddedNotifications,
-                            onCheckedChange = { on -> viewModel.updateConfig { it.copy(minimalShowEmbeddedNotifications = on) } },
-                        )
-                        HorizontalDivider()
-                        MinimalSwitchRow(
-                            title = "Scroll Up for All Apps",
-                            subtitle = "Scroll up on Favorites to browse all apps inline (turn off to keep screen fixed to Favorites)",
-                            checked = config.minimalScrollToAllApps,
-                            onCheckedChange = { on -> viewModel.updateConfig { it.copy(minimalScrollToAllApps = on) } },
-                        )
-                        HorizontalDivider()
-                        MinimalSwitchRow(
-                            title = "Show Bottom Search & Settings Bar",
-                            subtitle = "When hidden, long-press empty space for Settings or swipe up for Drawer",
-                            checked = config.minimalShowBottomBar,
-                            onCheckedChange = { on -> viewModel.updateConfig { it.copy(minimalShowBottomBar = on) } },
-                        )
-                        HorizontalDivider()
-                        MinimalSliderRow(
-                            label = "Background Overlay Darkness",
-                            value = config.minimalScrimPercent.coerceIn(0, 85),
-                            range = 0..85,
-                            suffix = "%",
-                            onValueChange = { pct -> viewModel.updateConfig { it.copy(minimalScrimPercent = pct) } },
-                        )
+                    MinimalSettingsTab.LAYOUT -> {
+                        item {
+                            MinimalSettingsCard(title = "One-Handed Reach & Alignment") {
+                                MinimalChoiceRow(
+                                    label = "Alphabet Scrubber",
+                                    options = MinimalScrubberSide.entries,
+                                    selected = config.minimalScrubberSide,
+                                    labelOf = { it.displayName },
+                                    onSelect = { side -> viewModel.updateConfig { it.copy(minimalScrubberSide = side) } },
+                                )
+                                HorizontalDivider()
+                                MinimalChoiceRow(
+                                    label = "List Alignment",
+                                    options = MinimalAlignment.entries,
+                                    selected = config.minimalAlignment,
+                                    labelOf = { it.displayName },
+                                    onSelect = { align -> viewModel.updateConfig { it.copy(minimalAlignment = align) } },
+                                )
+                                MinimalChoiceRow(
+                                    label = "Vertical Position",
+                                    options = MinimalVerticalPosition.entries,
+                                    selected = config.minimalVerticalPosition,
+                                    labelOf = { it.displayName },
+                                    onSelect = { pos -> viewModel.updateConfig { it.copy(minimalVerticalPosition = pos) } },
+                                )
+                            }
+                        }
+                        item {
+                            MinimalSettingsCard(title = "Sizing & Backdrop") {
+                                MinimalChoiceRow(
+                                    label = "App Label Size",
+                                    options = MinimalTextSize.entries,
+                                    selected = config.minimalTextSize,
+                                    labelOf = { it.displayName },
+                                    onSelect = { sz -> viewModel.updateConfig { it.copy(minimalTextSize = sz) } },
+                                )
+                                MinimalChoiceRow(
+                                    label = "Row Spacing",
+                                    options = MinimalRowSpacing.entries,
+                                    selected = config.minimalRowSpacing,
+                                    labelOf = { it.displayName },
+                                    onSelect = { sp -> viewModel.updateConfig { it.copy(minimalRowSpacing = sp) } },
+                                )
+                                HorizontalDivider()
+                                MinimalSliderRow(
+                                    label = "Background Overlay Darkness",
+                                    value = config.minimalScrimPercent.coerceIn(0, 85),
+                                    range = 0..85,
+                                    suffix = "%",
+                                    onValueChange = { pct -> viewModel.updateConfig { it.copy(minimalScrimPercent = pct) } },
+                                )
+                            }
+                        }
+                    }
+
+                    MinimalSettingsTab.FEATURES -> {
+                        item {
+                            MinimalSettingsCard(title = "Smart Cards & Notifications") {
+                                MinimalSwitchRow(
+                                    title = "Auto-Hiding Media Card",
+                                    subtitle = "Shows playback controls below the clock only while music or podcasts play",
+                                    checked = config.minimalShowMediaCard,
+                                    onCheckedChange = { on -> viewModel.updateConfig { it.copy(minimalShowMediaCard = on) } },
+                                )
+                                HorizontalDivider()
+                                MinimalSwitchRow(
+                                    title = "Embedded Notifications & Inline Reply",
+                                    subtitle = "Read and reply to messages right under your favorites (requires Notification Access)",
+                                    checked = config.minimalShowEmbeddedNotifications,
+                                    onCheckedChange = { on -> viewModel.updateConfig { it.copy(minimalShowEmbeddedNotifications = on) } },
+                                )
+                            }
+                        }
+                        item {
+                            MinimalSettingsCard(title = "Navigation & Controls") {
+                                MinimalSwitchRow(
+                                    title = "Scroll Up for All Apps",
+                                    subtitle = "Scroll up on Favorites to browse all apps inline (turn off to keep screen fixed to Favorites)",
+                                    checked = config.minimalScrollToAllApps,
+                                    onCheckedChange = { on -> viewModel.updateConfig { it.copy(minimalScrollToAllApps = on) } },
+                                )
+                                HorizontalDivider()
+                                MinimalSwitchRow(
+                                    title = "Show Bottom Search & Settings Bar",
+                                    subtitle = "When hidden, long-press empty space for Settings or swipe up for Drawer",
+                                    checked = config.minimalShowBottomBar,
+                                    onCheckedChange = { on -> viewModel.updateConfig { it.copy(minimalShowBottomBar = on) } },
+                                )
+                            }
+                        }
+                        item {
+                            MinimalSettingsCard(title = "Home Layout Mode") {
+                                OutlinedButton(
+                                    onClick = {
+                                        viewModel.updateConfig { it.copy(homeLayoutMode = HomeLayoutMode.CLASSIC_GRID) }
+                                        onSwitchedToClassicGrid()
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { Text("Switch Back to Classic Grid") }
+                            }
+                        }
                     }
                 }
             }
