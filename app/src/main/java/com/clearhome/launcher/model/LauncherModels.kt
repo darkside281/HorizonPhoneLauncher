@@ -172,6 +172,21 @@ enum class MinimalRowSpacing(val displayName: String, val dp: Int) {
 }
 
 @Serializable
+enum class MinimalFontStyle(val displayName: String) {
+    DEFAULT("Default"),
+    SERIF("Serif"),
+    MONOSPACE("Mono"),
+}
+
+@Serializable
+enum class MinimalClockWeight(val displayName: String) {
+    THIN("Thin"),
+    LIGHT("Light"),
+    REGULAR("Regular"),
+    BOLD("Bold"),
+}
+
+@Serializable
 enum class IconShapeStyle(val displayName: String) {
     ROUNDED_SQUARE("Rounded Square"),
     SQUIRCLE("Squircle"),
@@ -449,6 +464,10 @@ data class LauncherConfig(
     val minimalShowBottomBar: Boolean = true,
     val minimalShowEmbeddedNotifications: Boolean = true,
     val minimalScrollToAllApps: Boolean = true,
+    val minimalShowMediaCard: Boolean = true,
+    val minimalShowTodayInfo: Boolean = true,
+    val minimalFontStyle: MinimalFontStyle = MinimalFontStyle.DEFAULT,
+    val minimalClockWeight: MinimalClockWeight = MinimalClockWeight.LIGHT,
     val minimalScrimPercent: Int = 35,
     val showWorkProfileHomePill: Boolean = false,
     val updateCheckMode: UpdateCheckMode = UpdateCheckMode.WEEKLY,

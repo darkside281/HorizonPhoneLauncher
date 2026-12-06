@@ -56,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -68,6 +69,8 @@ import com.clearhome.launcher.model.LauncherConfig
 import com.clearhome.launcher.model.MinimalAlignment
 import com.clearhome.launcher.model.MinimalClockFormat
 import com.clearhome.launcher.model.MinimalClockSize
+import com.clearhome.launcher.model.MinimalClockWeight
+import com.clearhome.launcher.model.MinimalFontStyle
 import com.clearhome.launcher.model.MinimalRowSpacing
 import com.clearhome.launcher.model.MinimalScrubberSide
 import com.clearhome.launcher.model.MinimalTextSize
@@ -183,7 +186,7 @@ fun MinimalHomeSettingsScreen(
 
                 // Clock & Date Card
                 item {
-                    MinimalSettingsCard(title = "Clock & Date Header") {
+                    MinimalSettingsCard(title = "Clock, Date & Typography") {
                         MinimalSwitchRow(
                             title = "Show Clock",
                             checked = config.minimalShowClock,
@@ -193,6 +196,12 @@ fun MinimalHomeSettingsScreen(
                             title = "Show Date",
                             checked = config.minimalShowDate,
                             onCheckedChange = { on -> viewModel.updateConfig { it.copy(minimalShowDate = on) } },
+                        )
+                        MinimalSwitchRow(
+                            title = "Show Today Info (Next Alarm & Battery)",
+                            subtitle = "100% local status strip right below the date",
+                            checked = config.minimalShowTodayInfo,
+                            onCheckedChange = { on -> viewModel.updateConfig { it.copy(minimalShowTodayInfo = on) } },
                         )
                         if (config.minimalShowClock) {
                             HorizontalDivider()
@@ -210,7 +219,22 @@ fun MinimalHomeSettingsScreen(
                                 labelOf = { it.displayName },
                                 onSelect = { sz -> viewModel.updateConfig { it.copy(minimalClockSize = sz) } },
                             )
+                            MinimalChoiceRow(
+                                label = "Clock Weight",
+                                options = MinimalClockWeight.entries,
+                                selected = config.minimalClockWeight,
+                                labelOf = { it.displayName },
+                                onSelect = { w -> viewModel.updateConfig { it.copy(minimalClockWeight = w) } },
+                            )
                         }
+                        HorizontalDivider()
+                        MinimalChoiceRow(
+                            label = "Font Style",
+                            options = MinimalFontStyle.entries,
+                            selected = config.minimalFontStyle,
+                            labelOf = { it.displayName },
+                            onSelect = { f -> viewModel.updateConfig { it.copy(minimalFontStyle = f) } },
+                        )
                     }
                 }
 
@@ -261,6 +285,13 @@ fun MinimalHomeSettingsScreen(
                 item {
                     MinimalSettingsCard(title = "Controls & Readability") {
                         MinimalSwitchRow(
+                            title = "Auto-Hiding Media Card",
+                            subtitle = "Shows playback controls below the clock only while music or podcasts play",
+                            checked = config.minimalShowMediaCard,
+                            onCheckedChange = { on -> viewModel.updateConfig { it.copy(minimalShowMediaCard = on) } },
+                        )
+                        HorizontalDivider()
+                        MinimalSwitchRow(
                             title = "Embedded Notifications & Inline Reply",
                             subtitle = "Read and reply to messages right under your favorites (requires Notification Access)",
                             checked = config.minimalShowEmbeddedNotifications,
@@ -309,6 +340,17 @@ fun MinimalHomeSettingsScreen(
 @Composable
 private fun MinimalLivePreviewCard(config: LauncherConfig) {
     val scrimAlpha = (config.minimalScrimPercent.coerceIn(0, 85) / 100f)
+    val previewFont = when (config.minimalFontStyle) {
+        MinimalFontStyle.DEFAULT -> FontFamily.Default
+        MinimalFontStyle.SERIF -> FontFamily.Serif
+        MinimalFontStyle.MONOSPACE -> FontFamily.Monospace
+    }
+    val previewClockWeight = when (config.minimalClockWeight) {
+        MinimalClockWeight.THIN -> FontWeight.Thin
+        MinimalClockWeight.LIGHT -> FontWeight.Light
+        MinimalClockWeight.REGULAR -> FontWeight.Normal
+        MinimalClockWeight.BOLD -> FontWeight.Bold
+    }
     val colAlign = when (config.minimalAlignment) {
         MinimalAlignment.LEFT -> Alignment.Start
         MinimalAlignment.CENTER -> Alignment.CenterHorizontally
@@ -362,14 +404,16 @@ private fun MinimalLivePreviewCard(config: LauncherConfig) {
                     Text(
                         text = if (config.minimalClockFormat == MinimalClockFormat.H12) "9:41 AM" else "09:41",
                         fontSize = (config.minimalClockSize.sp * 0.42f).sp,
-                        fontWeight = FontWeight.Light,
+                        fontWeight = previewClockWeight,
+                        fontFamily = previewFont,
                         color = Color.White,
                     )
                 }
                 if (config.minimalShowDate) {
                     Text(
-                        text = "Sunday, 6 December",
+                        text = if (config.minimalShowTodayInfo) "Sun, 6 Dec  •  07:00  •  88%" else "Sunday, 6 December",
                         fontSize = 10.sp,
+                        fontFamily = previewFont,
                         color = Color.White.copy(alpha = 0.8f),
                     )
                 }
@@ -397,6 +441,7 @@ private fun MinimalLivePreviewCard(config: LauncherConfig) {
                             Text(
                                 text = name,
                                 fontSize = (config.minimalTextSize.sp * 0.65f).sp,
+                                fontFamily = previewFont,
                                 color = Color.White,
                             )
                             if (config.minimalShowIcons && config.minimalAlignment == MinimalAlignment.RIGHT) {

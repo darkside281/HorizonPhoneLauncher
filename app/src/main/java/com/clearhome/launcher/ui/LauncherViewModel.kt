@@ -84,6 +84,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     val workProfileState: StateFlow<WorkProfileState> = appRepository.workProfileState
     val badgeCounts: StateFlow<Map<String, Int>> = ClearHomeNotificationListener.badgeCounts
     val embeddedNotifications = ClearHomeNotificationListener.embeddedNotifications
+    val activeMedia = ClearHomeNotificationListener.activeMedia
+
+    fun mediaPlayPause() = ClearHomeNotificationListener.mediaPlayPause()
+    fun mediaSkipNext() = ClearHomeNotificationListener.mediaSkipNext()
+    fun mediaSkipPrevious() = ClearHomeNotificationListener.mediaSkipPrevious()
 
     fun replyToNotification(notificationKey: String, replyText: String): Boolean {
         val ok = ClearHomeNotificationListener.sendDirectReply(getApplication(), notificationKey, replyText)

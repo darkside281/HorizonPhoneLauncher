@@ -1,5 +1,8 @@
 package com.clearhome.launcher.ui
 
+import android.app.AlarmManager
+import android.content.Context
+import android.os.BatteryManager
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -7,6 +10,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -32,12 +36,19 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.Android
+import androidx.compose.material.icons.filled.BatteryStd
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DoNotDisturbOn
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -81,6 +92,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -95,8 +107,11 @@ import com.clearhome.launcher.model.HomeLayoutMode
 import com.clearhome.launcher.model.IconShapeStyle
 import com.clearhome.launcher.model.MinimalAlignment
 import com.clearhome.launcher.model.MinimalClockFormat
+import com.clearhome.launcher.model.MinimalClockWeight
+import com.clearhome.launcher.model.MinimalFontStyle
 import com.clearhome.launcher.model.MinimalScrubberSide
 import com.clearhome.launcher.model.MinimalVerticalPosition
+import com.clearhome.launcher.service.ActiveMediaState
 import com.clearhome.launcher.service.EmbeddedNotificationItem
 import com.clearhome.launcher.ui.components.toComposeShape
 import kotlinx.coroutines.delay
@@ -125,6 +140,7 @@ fun MinimalHomeScreen(
     val workState by viewModel.workProfileState.collectAsState()
     val badgeCounts by viewModel.badgeCounts.collectAsState()
     val embeddedNotifications by viewModel.embeddedNotifications.collectAsState()
+    val activeMedia by viewModel.activeMedia.collectAsState()
 
     val effectiveBadgeStyle = if (config.focusModeEnabled && config.focusModeHideBadges) {
         BadgeStyle.OFF
@@ -136,9 +152,22 @@ fun MinimalHomeScreen(
     var scrubbingLetter by remember { mutableStateOf<String?>(null) }
     var scrubTouchY by remember { mutableStateOf<Float?>(null) }
     var expandedNotifKey by remember { mutableStateOf<String?>(null) }
+    var expandedShortcutAppKey by remember { mutableStateOf<String?>(null) }
     var menuApp by remember { mutableStateOf<AppEntry?>(null) }
     var currentTimeMillis by remember { mutableStateOf(System.currentTimeMillis()) }
     val searchFocusRequester = remember { FocusRequester() }
+
+    val fontFamily = when (config.minimalFontStyle) {
+        MinimalFontStyle.DEFAULT -> FontFamily.Default
+        MinimalFontStyle.SERIF -> FontFamily.Serif
+        MinimalFontStyle.MONOSPACE -> FontFamily.Monospace
+    }
+    val clockWeight = when (config.minimalClockWeight) {
+        MinimalClockWeight.THIN -> FontWeight.Thin
+        MinimalClockWeight.LIGHT -> FontWeight.Light
+        MinimalClockWeight.REGULAR -> FontWeight.Normal
+        MinimalClockWeight.BOLD -> FontWeight.Bold
+    }
 
     val listState = rememberLazyListState()
     val favoritesListState = rememberLazyListState()
@@ -280,6 +309,20 @@ fun MinimalHomeScreen(
     }
     val dateStr = remember(currentTimeMillis) {
         SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(Date(currentTimeMillis))
+    }
+    val nextAlarmStr = remember(currentTimeMillis, use24Hour) {
+        runCatching {
+            val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+            val triggerMs = am?.nextAlarmClock?.triggerTime ?: return@runCatching null
+            val pattern = if (use24Hour) "EEE HH:mm" else "EEE h:mm a"
+            SimpleDateFormat(pattern, Locale.getDefault()).format(Date(triggerMs))
+        }.getOrNull()
+    }
+    val batteryPct = remember(currentTimeMillis) {
+        runCatching {
+            val bm = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+            bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it in 1..100 }
+        }.getOrNull()
     }
 
     val iconSizeDp = (38f * config.homeIconScalePercent.coerceIn(70, 125) / 100f).dp
@@ -459,13 +502,14 @@ fun MinimalHomeScreen(
                 horizontalAlignment = colAlignment,
             ) {
                 if (!showingAllApps) {
-                    if (config.minimalShowClock || config.minimalShowDate) {
-                        Spacer(modifier = Modifier.height(28.dp))
+                    if (config.minimalShowClock || config.minimalShowDate || config.minimalShowTodayInfo) {
+                        Spacer(modifier = Modifier.height(24.dp))
                         if (config.minimalShowClock) {
                             Text(
                                 text = timeStr,
                                 fontSize = config.minimalClockSize.sp.sp,
-                                fontWeight = FontWeight.Light,
+                                fontWeight = clockWeight,
+                                fontFamily = fontFamily,
                                 color = Color.White,
                                 style = MaterialTheme.typography.displayMedium.copy(
                                     shadow = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 2f), 6f)
@@ -475,12 +519,72 @@ fun MinimalHomeScreen(
                         if (config.minimalShowDate) {
                             Text(
                                 text = dateStr,
+                                fontFamily = fontFamily,
                                 style = MaterialTheme.typography.titleMedium.copy(
                                     color = Color.White.copy(alpha = 0.88f),
                                     shadow = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 1.5f), 4f),
                                 ),
                             )
                         }
+                        if (config.minimalShowTodayInfo && (nextAlarmStr != null || batteryPct != null)) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                if (nextAlarmStr != null) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Alarm,
+                                            contentDescription = "Next alarm",
+                                            tint = Color.White.copy(alpha = 0.78f),
+                                            modifier = Modifier.size(13.dp),
+                                        )
+                                        Text(
+                                            text = nextAlarmStr,
+                                            fontSize = 12.sp,
+                                            fontFamily = fontFamily,
+                                            color = Color.White.copy(alpha = 0.8f),
+                                        )
+                                    }
+                                }
+                                if (batteryPct != null) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.BatteryStd,
+                                            contentDescription = "Battery",
+                                            tint = Color.White.copy(alpha = 0.78f),
+                                            modifier = Modifier.size(13.dp),
+                                        )
+                                        Text(
+                                            text = "$batteryPct%",
+                                            fontSize = 12.sp,
+                                            fontFamily = fontFamily,
+                                            color = Color.White.copy(alpha = 0.8f),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Auto-Hiding Media Card (appears only while music or podcast is active)
+                    val media = activeMedia
+                    if (config.minimalShowMediaCard && media != null) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        MinimalMediaCard(
+                            media = media,
+                            fontFamily = fontFamily,
+                            onPrev = { viewModel.mediaSkipPrevious() },
+                            onPlayPause = { viewModel.mediaPlayPause() },
+                            onNext = { viewModel.mediaSkipNext() },
+                        )
                     }
 
                     // Optional Focus / Work Profile status pills
@@ -562,13 +666,85 @@ fun MinimalHomeScreen(
                                     iconShape = config.iconShape,
                                     showIcon = config.minimalShowIcons,
                                     textSizeSp = config.minimalTextSize.sp,
+                                    fontFamily = fontFamily,
                                     alignment = config.minimalAlignment,
                                     isDimmed = app.isWorkProfile && workState.isWorkProfilePaused,
                                     badgeCount = badgeCounts[app.badgeKey] ?: 0,
                                     badgeStyle = effectiveBadgeStyle,
                                     onClick = { viewModel.launchApp(app) },
                                     onLongClick = { menuApp = app },
+                                    onSwipeRight = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        expandedShortcutAppKey = if (expandedShortcutAppKey == app.key) null else app.key
+                                    },
                                 )
+                                if (expandedShortcutAppKey == app.key) {
+                                    val inlineShortcuts = remember(app.key) {
+                                        viewModel.appRepository.getAppShortcuts(app)
+                                    }
+                                    Surface(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 16.dp, end = 8.dp, top = 2.dp, bottom = 6.dp),
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = Color.White.copy(alpha = 0.14f),
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                            ) {
+                                                Text(
+                                                    text = if (inlineShortcuts.isEmpty()) "No app shortcuts" else "Shortcuts",
+                                                    fontSize = 11.sp,
+                                                    fontFamily = fontFamily,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = Color.White.copy(alpha = 0.72f),
+                                                )
+                                                IconButton(
+                                                    onClick = { expandedShortcutAppKey = null },
+                                                    modifier = Modifier.size(22.dp),
+                                                ) {
+                                                    Icon(
+                                                        Icons.Default.Close,
+                                                        contentDescription = "Close shortcuts",
+                                                        tint = Color.White.copy(alpha = 0.7f),
+                                                        modifier = Modifier.size(14.dp),
+                                                    )
+                                                }
+                                            }
+                                            inlineShortcuts.forEach { sc ->
+                                                val label = sc.shortLabel?.toString()
+                                                    ?: sc.longLabel?.toString()
+                                                    ?: "Shortcut"
+                                                Surface(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .clickable {
+                                                            expandedShortcutAppKey = null
+                                                            viewModel.appRepository.launchShortcut(sc)
+                                                        },
+                                                    color = Color.White.copy(alpha = 0.12f),
+                                                ) {
+                                                    Text(
+                                                        text = label,
+                                                        color = Color.White,
+                                                        fontSize = 13.sp,
+                                                        fontFamily = fontFamily,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                                 appNotifs.forEach { notif ->
                                     EmbeddedNotificationCard(
                                         item = notif,
@@ -712,6 +888,7 @@ fun MinimalHomeScreen(
                                 iconShape = config.iconShape,
                                 showIcon = config.minimalShowIcons,
                                 textSizeSp = config.minimalTextSize.sp,
+                                fontFamily = fontFamily,
                                 alignment = MinimalAlignment.LEFT,
                                 isDimmed = app.isWorkProfile && workState.isWorkProfilePaused,
                                 badgeCount = badgeCounts[app.badgeKey] ?: 0,
@@ -885,12 +1062,14 @@ private fun MinimalAppRow(
     iconShape: IconShapeStyle,
     showIcon: Boolean,
     textSizeSp: Int,
+    fontFamily: FontFamily = FontFamily.Default,
     alignment: MinimalAlignment,
     isDimmed: Boolean,
     badgeCount: Int,
     badgeStyle: BadgeStyle,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    onSwipeRight: (() -> Unit)? = null,
 ) {
     val bitmap = entry.icon
     val clipShape = iconShape.toComposeShape()
@@ -904,10 +1083,30 @@ private fun MinimalAppRow(
         MinimalAlignment.CENTER -> TextAlign.Center
         MinimalAlignment.RIGHT -> TextAlign.End
     }
+    val swipeModifier = if (onSwipeRight != null) {
+        Modifier.pointerInput(entry.key) {
+            var totalDx = 0f
+            var fired = false
+            detectHorizontalDragGestures(
+                onDragStart = {
+                    totalDx = 0f
+                    fired = false
+                },
+                onHorizontalDrag = { _, dragAmount ->
+                    totalDx += dragAmount
+                    if (!fired && totalDx > 72f) {
+                        fired = true
+                        onSwipeRight()
+                    }
+                },
+            )
+        }
+    } else Modifier
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .then(swipeModifier)
             .clip(RoundedCornerShape(16.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 8.dp, vertical = 6.dp)
@@ -922,6 +1121,7 @@ private fun MinimalAppRow(
         Text(
             text = entry.label,
             fontSize = textSizeSp.sp,
+            fontFamily = fontFamily,
             textAlign = textAlign,
             style = MaterialTheme.typography.titleMedium.copy(
                 color = Color.White,
@@ -955,6 +1155,86 @@ private fun MinimalAppRow(
 
         if (showIcon && alignment == MinimalAlignment.RIGHT) {
             MinimalAppIconBox(bitmap = bitmap, label = entry.label, iconSizeDp = iconSizeDp, clipShape = clipShape)
+        }
+    }
+}
+
+@Composable
+private fun MinimalMediaCard(
+    media: ActiveMediaState,
+    fontFamily: FontFamily,
+    onPrev: () -> Unit,
+    onPlayPause: () -> Unit,
+    onNext: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = Color.White.copy(alpha = 0.14f),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (media.artwork != null) {
+                Image(
+                    bitmap = media.artwork,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(10.dp)),
+                )
+            } else {
+                Surface(
+                    modifier = Modifier.size(40.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color.White.copy(alpha = 0.16f),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.MusicNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                    }
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = media.title,
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = fontFamily,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (media.artist.isNotBlank()) {
+                    Text(
+                        text = media.artist,
+                        color = Color.White.copy(alpha = 0.78f),
+                        fontSize = 11.sp,
+                        fontFamily = fontFamily,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onPrev, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", tint = Color.White, modifier = Modifier.size(20.dp))
+                }
+                IconButton(onClick = onPlayPause, modifier = Modifier.size(34.dp)) {
+                    Icon(
+                        imageVector = if (media.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        contentDescription = if (media.isPlaying) "Pause" else "Play",
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                IconButton(onClick = onNext, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = Color.White, modifier = Modifier.size(20.dp))
+                }
+            }
         }
     }
 }
