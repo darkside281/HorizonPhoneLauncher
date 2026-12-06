@@ -233,9 +233,9 @@ fun MinimalHomeSettingsScreen(
                                 HorizontalDivider()
                                 MinimalSwitchRow(
                                     title = "Hide Status Bar",
-                                    subtitle = "Full-screen look — automatically shows battery % under your clock (swipe down from top to peek)",
-                                    checked = config.hideStatusBar,
-                                    onCheckedChange = { hide -> viewModel.updateConfig { it.copy(hideStatusBar = hide) } },
+                                    subtitle = "Full-screen look in Minimal List — automatically shows battery % under your clock (status bar returns in Classic Grid)",
+                                    checked = config.minimalHideStatusBar,
+                                    onCheckedChange = { hide -> viewModel.updateConfig { it.copy(minimalHideStatusBar = hide) } },
                                 )
                             }
                         }
@@ -524,7 +524,7 @@ fun MinimalHomeSettingsScreen(
                             MinimalSettingsCard(title = "Home Layout Mode") {
                                 OutlinedButton(
                                     onClick = {
-                                        viewModel.updateConfig { it.copy(homeLayoutMode = HomeLayoutMode.CLASSIC_GRID) }
+                                        viewModel.updateConfig { it.copy(homeLayoutMode = HomeLayoutMode.CLASSIC_GRID, hideStatusBar = false) }
                                         onSwitchedToClassicGrid()
                                     },
                                     modifier = Modifier.fillMaxWidth(),
@@ -643,7 +643,7 @@ private fun MinimalLivePreviewCard(config: LauncherConfig) {
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text("DEC 06", fontSize = 10.sp, fontFamily = previewFont, color = Color.White.copy(alpha = 0.88f))
-                            if (config.minimalShowTodayInfo || config.hideStatusBar) {
+                            if (config.minimalShowTodayInfo || config.minimalHideStatusBar) {
                                 Text("07:00 • 88%", fontSize = 8.sp, fontFamily = previewFont, color = Color.White.copy(alpha = 0.72f))
                             }
                         }
@@ -731,7 +731,7 @@ private fun MinimalLivePreviewCard(config: LauncherConfig) {
                         }
                         if (config.minimalShowDate && config.minimalClockStyle != MinimalClockStyle.EDITORIAL) {
                             Text(
-                                text = if (config.minimalShowTodayInfo || config.hideStatusBar) "Sun, 6 Dec  •  07:00  •  88%" else "Sunday, 6 December",
+                                text = if (config.minimalShowTodayInfo || config.minimalHideStatusBar) "Sun, 6 Dec  •  07:00  •  88%" else "Sunday, 6 December",
                                 fontSize = 10.sp,
                                 fontFamily = previewFont,
                                 color = Color.White.copy(alpha = 0.8f),

@@ -524,7 +524,7 @@ fun MinimalHomeScreen(
                 horizontalAlignment = colAlignment,
             ) {
                 if (!showingAllApps) {
-                    val showBatteryLine = config.minimalShowTodayInfo || config.hideStatusBar
+                    val showBatteryLine = config.minimalShowTodayInfo || config.minimalHideStatusBar
                     if (config.minimalShowClock || config.minimalShowDate || showBatteryLine) {
                         val clockHeaderAlign = when (config.minimalClockAlignment) {
                             MinimalClockAlignment.LEFT -> Alignment.Start
@@ -535,7 +535,7 @@ fun MinimalHomeScreen(
                             config.minimalShowDate ||
                                 (showBatteryLine && (nextAlarmStr != null || batteryPct != null))
                         )
-                        Spacer(modifier = Modifier.height(if (config.hideStatusBar) 16.dp else 24.dp))
+                        Spacer(modifier = Modifier.height(if (config.minimalHideStatusBar) 16.dp else 24.dp))
                         if (config.minimalClockAlignment == MinimalClockAlignment.FULL_WIDTH &&
                             config.minimalClockStyle != MinimalClockStyle.EDITORIAL &&
                             config.minimalShowClock &&
@@ -909,7 +909,7 @@ fun MinimalHomeScreen(
                             if (workState.hasWorkProfile) {
                                 add((if (workState.isWorkProfilePaused) "Turn On Work Profile" else "Pause Work Profile") to { viewModel.toggleWorkProfile() })
                             }
-                            add("Switch to Classic Grid" to { viewModel.updateConfig { it.copy(homeLayoutMode = HomeLayoutMode.CLASSIC_GRID) } })
+                            add("Switch to Classic Grid" to { viewModel.updateConfig { it.copy(homeLayoutMode = HomeLayoutMode.CLASSIC_GRID, hideStatusBar = false) } })
                             add("Lock Screen" to { viewModel.executeGesture(GestureAction.LockScreen) })
                         }
                     }

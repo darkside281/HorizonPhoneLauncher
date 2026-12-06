@@ -486,6 +486,7 @@ data class LauncherConfig(
     val minimalClockWeight: MinimalClockWeight = MinimalClockWeight.LIGHT,
     val minimalClockStyle: MinimalClockStyle = MinimalClockStyle.CLASSIC,
     val minimalClockAlignment: MinimalClockAlignment = MinimalClockAlignment.LEFT,
+    val minimalHideStatusBar: Boolean = false,
     val hideStatusBar: Boolean = false,
     val minimalScrimPercent: Int = 35,
     val showWorkProfileHomePill: Boolean = false,

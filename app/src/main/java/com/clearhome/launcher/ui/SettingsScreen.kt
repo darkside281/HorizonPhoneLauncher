@@ -892,7 +892,7 @@ fun SettingsScreen(
                                             ) { Text("Minimal List", style = MaterialTheme.typography.labelLarge) }
                                         } else {
                                             OutlinedButton(
-                                                onClick = { viewModel.updateConfig { it.copy(homeLayoutMode = HomeLayoutMode.CLASSIC_GRID) } },
+                                                onClick = { viewModel.updateConfig { it.copy(homeLayoutMode = HomeLayoutMode.CLASSIC_GRID, hideStatusBar = false) } },
                                                 modifier = Modifier.weight(1f),
                                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                             ) { Text("Classic Grid", style = MaterialTheme.typography.labelLarge) }
