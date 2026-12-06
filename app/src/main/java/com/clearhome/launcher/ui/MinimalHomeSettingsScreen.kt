@@ -221,6 +221,14 @@ fun MinimalHomeSettingsScreen(
                                 labelOf = { it.displayName },
                                 onSelect = { st -> viewModel.updateConfig { it.copy(minimalClockStyle = st) } },
                             )
+                            if (config.minimalClockStyle == MinimalClockStyle.EDITORIAL) {
+                                MinimalSwitchRow(
+                                    title = "Full-Width Editorial Clock",
+                                    subtitle = "Spread time, date, and battery across the full screen width",
+                                    checked = config.minimalEditorialFullWidth,
+                                    onCheckedChange = { on -> viewModel.updateConfig { it.copy(minimalEditorialFullWidth = on) } },
+                                )
+                            }
                             MinimalChoiceRow(
                                 label = "Clock Format",
                                 options = MinimalClockFormat.entries,
@@ -442,16 +450,17 @@ private fun MinimalLivePreviewCard(config: LauncherConfig) {
                             }
                         }
                         MinimalClockStyle.EDITORIAL -> {
+                            val fullWidth = config.minimalEditorialFullWidth
                             Box(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = if (fullWidth) Modifier.fillMaxWidth() else Modifier,
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
                                     text = "SUN",
-                                    fontSize = 34.sp,
+                                    fontSize = if (fullWidth) 34.sp else 30.sp,
                                     fontWeight = FontWeight.ExtraLight,
                                     fontFamily = previewFont,
-                                    letterSpacing = 5.sp,
+                                    letterSpacing = if (fullWidth) 5.sp else 4.sp,
                                     color = Color.White.copy(alpha = 0.92f),
                                     maxLines = 1,
                                     softWrap = false,
@@ -472,8 +481,8 @@ private fun MinimalLivePreviewCard(config: LauncherConfig) {
                                         },
                                 )
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                    modifier = if (fullWidth) Modifier.fillMaxWidth() else Modifier,
+                                    horizontalArrangement = if (fullWidth) Arrangement.SpaceEvenly else Arrangement.spacedBy(6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     listOf(timeLabel, "DEC 06", "88%").forEach { item ->

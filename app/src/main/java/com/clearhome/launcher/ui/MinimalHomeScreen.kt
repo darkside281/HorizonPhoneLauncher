@@ -539,6 +539,7 @@ fun MinimalHomeScreen(
                                 clockWeight = clockWeight,
                                 fontFamily = fontFamily,
                                 alignment = config.minimalAlignment,
+                                editorialFullWidth = config.minimalEditorialFullWidth,
                             )
                         }
                         if (config.minimalShowDate && config.minimalClockStyle != MinimalClockStyle.EDITORIAL) {
@@ -1198,6 +1199,7 @@ private fun MinimalCustomClockHeader(
     clockWeight: FontWeight,
     fontFamily: FontFamily,
     alignment: MinimalAlignment,
+    editorialFullWidth: Boolean = false,
 ) {
     val shadow = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 2f), 6f)
     when (style) {
@@ -1245,15 +1247,15 @@ private fun MinimalCustomClockHeader(
                 if (batteryPct != null) add("$batteryPct%")
             }
             Box(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = if (editorialFullWidth) Modifier.fillMaxWidth() else Modifier,
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = shortDayUpper,
-                    fontSize = (clockSp * 1.75f).sp,
+                    fontSize = (clockSp * if (editorialFullWidth) 1.75f else 1.55f).sp,
                     fontWeight = FontWeight.ExtraLight,
                     fontFamily = fontFamily,
-                    letterSpacing = 12.sp,
+                    letterSpacing = if (editorialFullWidth) 12.sp else 8.sp,
                     color = Color.White.copy(alpha = 0.92f),
                     maxLines = 1,
                     softWrap = false,
@@ -1265,7 +1267,7 @@ private fun MinimalCustomClockHeader(
                         .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
                         .drawWithContent {
                             drawContent()
-                            val bandHeight = (size.height * 0.34f).coerceAtLeast(26.dp.toPx())
+                            val bandHeight = (size.height * 0.34f).coerceAtLeast(24.dp.toPx())
                             drawRect(
                                 color = Color.Black,
                                 topLeft = Offset(0f, (size.height - bandHeight) / 2f),
@@ -1275,19 +1277,25 @@ private fun MinimalCustomClockHeader(
                         },
                 )
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    modifier = if (editorialFullWidth) {
+                        Modifier.fillMaxWidth().padding(horizontal = 4.dp)
+                    } else {
+                        Modifier
+                    },
+                    horizontalArrangement = if (editorialFullWidth) {
+                        Arrangement.SpaceEvenly
+                    } else {
+                        Arrangement.spacedBy(12.dp)
+                    },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     infoItems.forEach { item ->
                         Text(
                             text = item,
-                            fontSize = 14.sp,
+                            fontSize = if (editorialFullWidth) 14.sp else 13.sp,
                             fontWeight = FontWeight.Medium,
                             fontFamily = fontFamily,
-                            letterSpacing = 1.8.sp,
+                            letterSpacing = if (editorialFullWidth) 1.8.sp else 1.4.sp,
                             color = Color.White,
                             maxLines = 1,
                             softWrap = false,
