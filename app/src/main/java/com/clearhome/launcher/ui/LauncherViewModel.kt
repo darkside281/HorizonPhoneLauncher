@@ -389,7 +389,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 }.toMutableList()
             }
             if (appKey in current) current.remove(appKey) else current.add(appKey)
-            cfg.copy(minimalFavoriteAppKeys = current)
+            val nextMax = maxOf(cfg.minimalMaxFavorites, current.size).coerceAtMost(24)
+            cfg.copy(minimalFavoriteAppKeys = current, minimalMaxFavorites = nextMax)
         }
     }
 

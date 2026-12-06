@@ -171,8 +171,8 @@ fun MinimalHomeSettingsScreen(
                         Spacer(Modifier.height(4.dp))
                         MinimalSliderRow(
                             label = "Max Favorites Shown",
-                            value = config.minimalMaxFavorites.coerceIn(4, 12),
-                            range = 4..12,
+                            value = config.minimalMaxFavorites.coerceIn(4, 20),
+                            range = 4..20,
                             onValueChange = { n -> viewModel.updateConfig { it.copy(minimalMaxFavorites = n) } },
                         )
                         HorizontalDivider()

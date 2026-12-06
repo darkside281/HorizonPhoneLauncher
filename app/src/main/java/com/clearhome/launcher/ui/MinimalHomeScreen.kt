@@ -285,11 +285,11 @@ fun MinimalHomeScreen(
         }
     }
 
-    val maxFavs = config.minimalMaxFavorites.coerceIn(4, 12)
-    val favoriteApps = remember(favoriteKeys, appsByKey, config.focusModeEnabled, config.focusBlockedAppKeys, maxFavs) {
-        favoriteKeys.mapNotNull { appsByKey[it] }
+    val maxFavs = config.minimalMaxFavorites.coerceIn(4, 24)
+    val favoriteApps = remember(favoriteKeys, appsByKey, config.focusModeEnabled, config.focusBlockedAppKeys, maxFavs, config.minimalFavoriteAppKeys) {
+        val resolved = favoriteKeys.mapNotNull { appsByKey[it] }
             .filterNot { config.focusModeEnabled && it.key in config.focusBlockedAppKeys }
-            .take(maxFavs)
+        if (config.minimalFavoriteAppKeys.isNotEmpty()) resolved else resolved.take(maxFavs)
     }
 
     val availableLetters = remember(visibleApps) {
