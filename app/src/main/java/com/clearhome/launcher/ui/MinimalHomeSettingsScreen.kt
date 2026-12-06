@@ -616,12 +616,14 @@ private fun MinimalLivePreviewCard(config: LauncherConfig) {
                     MinimalClockAlignment.CENTER, MinimalClockAlignment.FULL_WIDTH -> Alignment.CenterHorizontally
                     MinimalClockAlignment.RIGHT -> Alignment.End
                 }
-                val isFullWidthNonEditorial = config.minimalClockAlignment == MinimalClockAlignment.FULL_WIDTH &&
-                    config.minimalClockStyle != MinimalClockStyle.EDITORIAL &&
+                val hasIntegratedMeta = config.minimalClockStyle == MinimalClockStyle.EDITORIAL ||
+                    config.minimalClockStyle == MinimalClockStyle.HORIZON
+                val isFullWidthNonIntegrated = config.minimalClockAlignment == MinimalClockAlignment.FULL_WIDTH &&
+                    !hasIntegratedMeta &&
                     config.minimalShowClock &&
                     config.minimalShowDate
                 val timeLabel = if (config.minimalClockFormat == MinimalClockFormat.H12) "9:41 AM" else "09:41"
-                if (isFullWidthNonEditorial) {
+                if (isFullWidthNonIntegrated) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -649,7 +651,7 @@ private fun MinimalLivePreviewCard(config: LauncherConfig) {
                                     Text("41", fontSize = (config.minimalClockSize.sp * 0.38f).sp, fontWeight = previewClockWeight, fontFamily = previewFont, color = Color.White.copy(alpha = 0.85f))
                                 }
                             }
-                            MinimalClockStyle.EDITORIAL -> {}
+                            MinimalClockStyle.EDITORIAL, MinimalClockStyle.HORIZON -> {}
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text("DEC 06", fontSize = 10.sp, fontFamily = previewFont, color = Color.White.copy(alpha = 0.88f))
@@ -673,6 +675,41 @@ private fun MinimalLivePreviewCard(config: LauncherConfig) {
                                         fontFamily = previewFont,
                                         color = Color.White,
                                     )
+                                }
+                                MinimalClockStyle.HORIZON -> {
+                                    val fullWidth = config.minimalClockAlignment == MinimalClockAlignment.FULL_WIDTH
+                                    val accent = MaterialTheme.colorScheme.primary
+                                    val lineBrush = Brush.horizontalGradient(
+                                        listOf(Color.Transparent, accent.copy(alpha = 0.9f), Color.White, accent.copy(alpha = 0.9f), Color.Transparent),
+                                    )
+                                    Column(
+                                        modifier = if (fullWidth) Modifier.fillMaxWidth() else Modifier,
+                                        horizontalAlignment = clockHeaderAlign,
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Text(
+                                            text = timeLabel,
+                                            fontSize = (config.minimalClockSize.sp * 0.44f).sp,
+                                            fontWeight = previewClockWeight,
+                                            fontFamily = previewFont,
+                                            letterSpacing = 1.sp,
+                                            color = Color.White,
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier.width(86.dp))
+                                                .height(1.5.dp)
+                                                .clip(CircleShape)
+                                                .background(lineBrush),
+                                        )
+                                        Text(
+                                            text = "SUN • DEC 06 • 88%",
+                                            fontSize = 7.5.sp,
+                                            fontFamily = previewFont,
+                                            letterSpacing = 1.sp,
+                                            color = Color.White.copy(alpha = 0.85f),
+                                        )
+                                    }
                                 }
                                 MinimalClockStyle.DUAL_TONE -> {
                                     Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -703,12 +740,17 @@ private fun MinimalLivePreviewCard(config: LauncherConfig) {
                                                 .drawWithContent {
                                                     drawContent()
                                                     val bandHeight = (size.height * 0.36f).coerceAtLeast(11.dp.toPx())
+                                                    val topY = (size.height - bandHeight) / 2f
                                                     drawRect(
                                                         color = Color.Black,
-                                                        topLeft = Offset(0f, (size.height - bandHeight) / 2f),
+                                                        topLeft = Offset(0f, topY),
                                                         size = Size(size.width, bandHeight),
                                                         blendMode = BlendMode.DstOut,
                                                     )
+                                                    val ruleColor = Color.White.copy(alpha = 0.28f)
+                                                    val ruleH = 0.6.dp.toPx()
+                                                    drawRect(color = ruleColor, topLeft = Offset(0f, topY), size = Size(size.width, ruleH))
+                                                    drawRect(color = ruleColor, topLeft = Offset(0f, topY + bandHeight - ruleH), size = Size(size.width, ruleH))
                                                 },
                                         )
                                         Row(
@@ -739,7 +781,7 @@ private fun MinimalLivePreviewCard(config: LauncherConfig) {
                                 }
                             }
                         }
-                        if (config.minimalShowDate && config.minimalClockStyle != MinimalClockStyle.EDITORIAL) {
+                        if (config.minimalShowDate && !hasIntegratedMeta) {
                             Text(
                                 text = if (config.minimalShowTodayInfo || config.minimalHideStatusBar) "Sun, 6 Dec  •  07:00  •  88%" else "Sunday, 6 December",
                                 fontSize = 10.sp,
@@ -911,27 +953,30 @@ private fun <T> MinimalChoiceRow(
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            options.forEach { opt ->
-                val isSelected = opt == selected
-                if (isSelected) {
-                    FilledTonalButton(
-                        onClick = { onSelect(opt) },
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(labelOf(opt), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1)
-                    }
-                } else {
-                    OutlinedButton(
-                        onClick = { onSelect(opt) },
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(labelOf(opt), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        val rows = if (options.size > 4) options.chunked(3) else listOf(options)
+        rows.forEach { rowOpts ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                rowOpts.forEach { opt ->
+                    val isSelected = opt == selected
+                    if (isSelected) {
+                        FilledTonalButton(
+                            onClick = { onSelect(opt) },
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(labelOf(opt), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = { onSelect(opt) },
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(labelOf(opt), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                        }
                     }
                 }
             }

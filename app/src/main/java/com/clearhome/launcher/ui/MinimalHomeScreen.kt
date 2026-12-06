@@ -531,15 +531,17 @@ fun MinimalHomeScreen(
                             MinimalClockAlignment.CENTER, MinimalClockAlignment.FULL_WIDTH -> Alignment.CenterHorizontally
                             MinimalClockAlignment.RIGHT -> Alignment.End
                         }
-                        val hasDateOrTodayNonEditorial = config.minimalClockStyle != MinimalClockStyle.EDITORIAL && (
+                        val hasIntegratedMeta = config.minimalClockStyle == MinimalClockStyle.EDITORIAL ||
+                            config.minimalClockStyle == MinimalClockStyle.HORIZON
+                        val hasDateOrTodayNonIntegrated = !hasIntegratedMeta && (
                             config.minimalShowDate ||
                                 (showBatteryLine && (nextAlarmStr != null || batteryPct != null))
                         )
                         Spacer(modifier = Modifier.height(if (config.minimalHideStatusBar) 16.dp else 24.dp))
                         if (config.minimalClockAlignment == MinimalClockAlignment.FULL_WIDTH &&
-                            config.minimalClockStyle != MinimalClockStyle.EDITORIAL &&
+                            !hasIntegratedMeta &&
                             config.minimalShowClock &&
-                            hasDateOrTodayNonEditorial
+                            hasDateOrTodayNonIntegrated
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -644,7 +646,7 @@ fun MinimalHomeScreen(
                                         clockAlignment = config.minimalClockAlignment,
                                     )
                                 }
-                                if (config.minimalShowDate && config.minimalClockStyle != MinimalClockStyle.EDITORIAL) {
+                                if (config.minimalShowDate && !hasIntegratedMeta) {
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = dateStr,
@@ -655,7 +657,7 @@ fun MinimalHomeScreen(
                                         ),
                                     )
                                 }
-                                if (showBatteryLine && (nextAlarmStr != null || (batteryPct != null && config.minimalClockStyle != MinimalClockStyle.EDITORIAL))) {
+                                if (showBatteryLine && (nextAlarmStr != null || (batteryPct != null && !hasIntegratedMeta))) {
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -680,7 +682,7 @@ fun MinimalHomeScreen(
                                                 )
                                             }
                                         }
-                                        if (batteryPct != null && config.minimalClockStyle != MinimalClockStyle.EDITORIAL) {
+                                        if (batteryPct != null && !hasIntegratedMeta) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -1318,6 +1320,74 @@ private fun MinimalCustomClockHeader(
             )
         }
 
+        MinimalClockStyle.HORIZON -> {
+            val isFullWidth = clockAlignment == MinimalClockAlignment.FULL_WIDTH
+            val colAlign = when (clockAlignment) {
+                MinimalClockAlignment.LEFT -> Alignment.Start
+                MinimalClockAlignment.CENTER, MinimalClockAlignment.FULL_WIDTH -> Alignment.CenterHorizontally
+                MinimalClockAlignment.RIGHT -> Alignment.End
+            }
+            val metaText = buildString {
+                append(shortDayUpper)
+                append("  •  ")
+                append(shortDateUpper)
+                if (batteryPct != null) {
+                    append("  •  ")
+                    append("$batteryPct%")
+                }
+            }
+            val accentColor = MaterialTheme.colorScheme.primary
+            val horizonBrush = when (clockAlignment) {
+                MinimalClockAlignment.LEFT -> Brush.horizontalGradient(
+                    listOf(accentColor.copy(alpha = 0.95f), Color.White.copy(alpha = 0.75f), Color.Transparent),
+                )
+                MinimalClockAlignment.RIGHT -> Brush.horizontalGradient(
+                    listOf(Color.Transparent, Color.White.copy(alpha = 0.75f), accentColor.copy(alpha = 0.95f)),
+                )
+                MinimalClockAlignment.CENTER, MinimalClockAlignment.FULL_WIDTH -> Brush.horizontalGradient(
+                    listOf(Color.Transparent, accentColor.copy(alpha = 0.9f), Color.White.copy(alpha = 0.95f), accentColor.copy(alpha = 0.9f), Color.Transparent),
+                )
+            }
+            Column(
+                modifier = if (isFullWidth) Modifier.fillMaxWidth() else Modifier,
+                horizontalAlignment = colAlign,
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Text(
+                    text = timeStr,
+                    fontSize = (clockSp * 1.08f).sp,
+                    fontWeight = clockWeight,
+                    fontFamily = fontFamily,
+                    letterSpacing = 2.sp,
+                    color = Color.White,
+                    maxLines = 1,
+                    softWrap = false,
+                    style = TextStyle(
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        shadow = shadow,
+                    ),
+                )
+                Box(
+                    modifier = Modifier
+                        .then(if (isFullWidth) Modifier.fillMaxWidth() else Modifier.width(168.dp))
+                        .height(2.dp)
+                        .clip(CircleShape)
+                        .background(horizonBrush),
+                )
+                Text(
+                    text = metaText,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    fontFamily = fontFamily,
+                    letterSpacing = 2.2.sp,
+                    color = Color.White.copy(alpha = 0.88f),
+                    maxLines = 1,
+                    softWrap = false,
+                    style = TextStyle(shadow = shadow),
+                )
+            }
+        }
+
         MinimalClockStyle.DUAL_TONE -> {
             Row(
                 verticalAlignment = Alignment.Bottom,
@@ -1372,12 +1442,17 @@ private fun MinimalCustomClockHeader(
                         .drawWithContent {
                             drawContent()
                             val bandHeight = (size.height * 0.34f).coerceAtLeast(24.dp.toPx())
+                            val topY = (size.height - bandHeight) / 2f
                             drawRect(
                                 color = Color.Black,
-                                topLeft = Offset(0f, (size.height - bandHeight) / 2f),
+                                topLeft = Offset(0f, topY),
                                 size = Size(size.width, bandHeight),
                                 blendMode = BlendMode.DstOut,
                             )
+                            val ruleColor = Color.White.copy(alpha = 0.28f)
+                            val ruleH = 0.8.dp.toPx()
+                            drawRect(color = ruleColor, topLeft = Offset(0f, topY), size = Size(size.width, ruleH))
+                            drawRect(color = ruleColor, topLeft = Offset(0f, topY + bandHeight - ruleH), size = Size(size.width, ruleH))
                         },
                 )
                 Row(

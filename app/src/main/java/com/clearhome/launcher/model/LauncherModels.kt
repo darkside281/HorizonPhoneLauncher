@@ -189,6 +189,7 @@ enum class MinimalClockWeight(val displayName: String) {
 @Serializable
 enum class MinimalClockStyle(val displayName: String) {
     CLASSIC("Classic"),
+    HORIZON("Horizon"),
     DUAL_TONE("Dual-Tone"),
     EDITORIAL("Editorial"),
     STACKED("Stacked"),
