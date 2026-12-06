@@ -1239,25 +1239,22 @@ private fun MinimalCustomClockHeader(
         }
 
         MinimalClockStyle.EDITORIAL -> {
-            val infoLine = buildString {
-                append(timeStr)
-                append("   ")
-                append(shortDateUpper)
-                if (batteryPct != null) {
-                    append("   ")
-                    append("$batteryPct%")
-                }
+            val infoItems = buildList {
+                add(timeStr)
+                add(shortDateUpper)
+                if (batteryPct != null) add("$batteryPct%")
             }
             Box(
+                modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = shortDayUpper,
-                    fontSize = (clockSp * 1.55f).sp,
-                    fontWeight = FontWeight.Light,
+                    fontSize = (clockSp * 1.75f).sp,
+                    fontWeight = FontWeight.ExtraLight,
                     fontFamily = fontFamily,
-                    letterSpacing = 8.sp,
-                    color = Color.White.copy(alpha = 0.90f),
+                    letterSpacing = 12.sp,
+                    color = Color.White.copy(alpha = 0.92f),
                     maxLines = 1,
                     softWrap = false,
                     style = TextStyle(
@@ -1268,7 +1265,7 @@ private fun MinimalCustomClockHeader(
                         .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
                         .drawWithContent {
                             drawContent()
-                            val bandHeight = (size.height * 0.34f).coerceAtLeast(24.dp.toPx())
+                            val bandHeight = (size.height * 0.34f).coerceAtLeast(26.dp.toPx())
                             drawRect(
                                 color = Color.Black,
                                 topLeft = Offset(0f, (size.height - bandHeight) / 2f),
@@ -1277,17 +1274,27 @@ private fun MinimalCustomClockHeader(
                             )
                         },
                 )
-                Text(
-                    text = infoLine,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    fontFamily = fontFamily,
-                    letterSpacing = 1.6.sp,
-                    color = Color.White,
-                    maxLines = 1,
-                    softWrap = false,
-                    style = TextStyle(shadow = shadow),
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    infoItems.forEach { item ->
+                        Text(
+                            text = item,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            fontFamily = fontFamily,
+                            letterSpacing = 1.8.sp,
+                            color = Color.White,
+                            maxLines = 1,
+                            softWrap = false,
+                            style = TextStyle(shadow = shadow),
+                        )
+                    }
+                }
             }
         }
 

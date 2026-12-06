@@ -442,14 +442,17 @@ private fun MinimalLivePreviewCard(config: LauncherConfig) {
                             }
                         }
                         MinimalClockStyle.EDITORIAL -> {
-                            Box(contentAlignment = Alignment.Center) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.Center,
+                            ) {
                                 Text(
                                     text = "SUN",
-                                    fontSize = 30.sp,
-                                    fontWeight = FontWeight.Light,
+                                    fontSize = 34.sp,
+                                    fontWeight = FontWeight.ExtraLight,
                                     fontFamily = previewFont,
-                                    letterSpacing = 4.sp,
-                                    color = Color.White.copy(alpha = 0.90f),
+                                    letterSpacing = 5.sp,
+                                    color = Color.White.copy(alpha = 0.92f),
                                     maxLines = 1,
                                     softWrap = false,
                                     style = TextStyle(
@@ -468,16 +471,24 @@ private fun MinimalLivePreviewCard(config: LauncherConfig) {
                                             )
                                         },
                                 )
-                                Text(
-                                    text = "$timeLabel  DEC 06  88%",
-                                    fontSize = 8.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    fontFamily = previewFont,
-                                    letterSpacing = 0.8.sp,
-                                    color = Color.White,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    listOf(timeLabel, "DEC 06", "88%").forEach { item ->
+                                        Text(
+                                            text = item,
+                                            fontSize = 8.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            fontFamily = previewFont,
+                                            letterSpacing = 0.8.sp,
+                                            color = Color.White,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    }
+                                }
                             }
                         }
                         MinimalClockStyle.STACKED -> {
