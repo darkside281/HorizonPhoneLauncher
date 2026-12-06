@@ -68,6 +68,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -120,9 +123,73 @@ fun MinimalHomeScreen(
     var currentTimeMillis by remember { mutableStateOf(System.currentTimeMillis()) }
 
     val listState = rememberLazyListState()
+    val favoritesListState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
+    val homeReturnNonce by viewModel.homeReturnNonce.collectAsState()
+    var handledReturnNonce by remember { mutableStateOf(homeReturnNonce) }
+
+    // Pressing Home button while browsing All Apps returns cleanly to Favorites
+    LaunchedEffect(homeReturnNonce) {
+        if (homeReturnNonce != handledReturnNonce) {
+            handledReturnNonce = homeReturnNonce
+            showingAllApps = false
+            scrubbingLetter = null
+        }
+    }
+
+    // Seamless scroll transitions:
+    // - Scrolling up on Favorites (past end or anywhere on non-overflowing list) transitions into All Apps A–Z.
+    // - Scrolling down at the very top of All Apps returns cleanly to Clock + Favorites.
+    val favoritesScrollConnection = remember(favoritesListState) {
+        object : NestedScrollConnection {
+            var accumUp = 0f
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                if (source == NestedScrollSource.UserInput && available.y < 0f) {
+                    accumUp += -available.y
+                    if (accumUp > 72f) {
+                        accumUp = 0f
+                        showingAllApps = true
+                        scope.launch { listState.scrollToItem(0) }
+                        return Offset(0f, available.y)
+                    }
+                } else if (available.y > 0f) {
+                    accumUp = 0f
+                }
+                return Offset.Zero
+            }
+        }
+    }
+
+    val allAppsScrollConnection = remember(listState) {
+        object : NestedScrollConnection {
+            var accumDown = 0f
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                val atTop = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+                if (atTop && source == NestedScrollSource.UserInput && available.y > 0f) {
+                    accumDown += available.y
+                    if (accumDown > 90f) {
+                        accumDown = 0f
+                        showingAllApps = false
+                        scrubbingLetter = null
+                        return Offset(0f, available.y)
+                    }
+                } else if (available.y < 0f) {
+                    accumDown = 0f
+                }
+                return Offset.Zero
+            }
+        }
+    }
 
     // Keep clock/date updated cleanly
     LaunchedEffect(Unit) {
@@ -279,7 +346,7 @@ fun MinimalHomeScreen(
                     )
                 )
             )
-            .pointerInput(config.swipeUpAction, config.swipeDownAction) {
+            .pointerInput(config.swipeDownAction, showingAllApps) {
                 var totalDy = 0f
                 var triggered = false
                 detectVerticalDragGestures(
@@ -289,10 +356,11 @@ fun MinimalHomeScreen(
                     },
                     onVerticalDrag = { _, dragAmount ->
                         totalDy += dragAmount
-                        if (!triggered && totalDy < -90f) {
+                        if (!triggered && !showingAllApps && totalDy < -72f) {
                             triggered = true
-                            viewModel.executeGesture(config.swipeUpAction)
-                        } else if (!triggered && totalDy > 90f) {
+                            showingAllApps = true
+                            scope.launch { listState.scrollToItem(0) }
+                        } else if (!triggered && !showingAllApps && totalDy > 90f) {
                             triggered = true
                             viewModel.executeGesture(config.swipeDownAction)
                         }
@@ -402,11 +470,13 @@ fun MinimalHomeScreen(
 
                     Spacer(modifier = Modifier.height(20.dp))
 
-                    // Vertical Favorites List
+                    // Vertical Favorites List (scrolling up transitions seamlessly into All Apps A–Z)
                     LazyColumn(
+                        state = favoritesListState,
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxWidth(),
+                            .fillMaxWidth()
+                            .nestedScroll(favoritesScrollConnection),
                         contentPadding = PaddingValues(bottom = 16.dp),
                         verticalArrangement = listVerticalArrangement,
                         horizontalAlignment = colAlignment,
@@ -451,7 +521,8 @@ fun MinimalHomeScreen(
                         state = listState,
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxWidth(),
+                            .fillMaxWidth()
+                            .nestedScroll(allAppsScrollConnection),
                         contentPadding = PaddingValues(bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
