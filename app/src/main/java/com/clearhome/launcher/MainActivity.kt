@@ -179,10 +179,10 @@ class MainActivity : ComponentActivity() {
                 controller.isAppearanceLightNavigationBars = useDarkIcons
             }
             val isSettingsOpenForBars by viewModel.isSettingsOpen.collectAsState()
-            val shouldHideStatusBar = if (launcherConfig.homeLayoutMode == com.clearhome.launcher.model.HomeLayoutMode.MINIMAL_LIST) {
-                launcherConfig.minimalHideStatusBar
-            } else {
-                launcherConfig.hideStatusBar
+            val shouldHideStatusBar = when {
+                launcherConfig.kidsModeEnabled -> launcherConfig.kidsModeHideStatusBar
+                launcherConfig.homeLayoutMode == com.clearhome.launcher.model.HomeLayoutMode.MINIMAL_LIST -> launcherConfig.minimalHideStatusBar
+                else -> launcherConfig.hideStatusBar
             }
             LaunchedEffect(shouldHideStatusBar, isSettingsOpenForBars) {
                 val controller = WindowCompat.getInsetsController(window, window.decorView)

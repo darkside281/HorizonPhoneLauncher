@@ -703,6 +703,25 @@ fun KidsModeSettingsScreen(
                                     }
                                 }
                             }
+                            HorizontalDivider()
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Hide Notification / Status Bar", style = MaterialTheme.typography.bodyLarge)
+                                    Text(
+                                        "Hide the top status & notification bar while Kids Mode is active",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Switch(
+                                    checked = config.kidsModeHideStatusBar,
+                                    onCheckedChange = { hide -> viewModel.updateConfig { it.copy(kidsModeHideStatusBar = hide) } },
+                                )
+                            }
                         }
                     }
                 }

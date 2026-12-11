@@ -471,6 +471,7 @@ data class LauncherConfig(
     val kidsModeUseBiometric: Boolean = true,
     val kidsModeAuthMethod: AuthUnlockMethod = AuthUnlockMethod.ALL,
     val kidsModePinHash: String? = null,
+    val kidsModeHideStatusBar: Boolean = false,
     // Dedicated Minimal List Home settings
     val minimalFavoriteAppKeys: List<String> = emptyList(),
     val minimalMaxFavorites: Int = 8,
