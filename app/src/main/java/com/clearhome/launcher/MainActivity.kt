@@ -461,6 +461,33 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
+                    val pendingPausedWorkApp by viewModel.pendingPausedWorkApp.collectAsState()
+                    pendingPausedWorkApp?.let { pausedApp ->
+                        androidx.compose.material3.AlertDialog(
+                            onDismissRequest = { viewModel.dismissPausedWorkAppPrompt() },
+                            title = { androidx.compose.material3.Text("Work apps are paused") },
+                            text = {
+                                androidx.compose.material3.Text(
+                                    "Turn on your Work Profile to open ${pausedApp.label}?",
+                                )
+                            },
+                            confirmButton = {
+                                androidx.compose.material3.FilledTonalButton(
+                                    onClick = { viewModel.enableWorkProfileAndLaunch(pausedApp) },
+                                ) {
+                                    androidx.compose.material3.Text("Turn On & Open")
+                                }
+                            },
+                            dismissButton = {
+                                androidx.compose.material3.TextButton(
+                                    onClick = { viewModel.dismissPausedWorkAppPrompt() },
+                                ) {
+                                    androidx.compose.material3.Text("Cancel")
+                                }
+                            },
+                        )
+                    }
+
                     SnackbarHost(
                         hostState = snackbarHostState,
                         modifier = Modifier

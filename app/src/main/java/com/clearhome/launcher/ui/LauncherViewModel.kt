@@ -299,6 +299,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _pendingAuthRequest = MutableStateFlow<AuthRequest?>(null)
     val pendingAuthRequest: StateFlow<AuthRequest?> = _pendingAuthRequest.asStateFlow()
 
+    private val _pendingPausedWorkApp = MutableStateFlow<AppEntry?>(null)
+    val pendingPausedWorkApp: StateFlow<AppEntry?> = _pendingPausedWorkApp.asStateFlow()
+
     private val _homeReturnNonce = MutableStateFlow(0L)
     val homeReturnNonce: StateFlow<Long> = _homeReturnNonce.asStateFlow()
 
@@ -675,7 +678,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             return
         }
         if (entry.isWorkProfile && workProfileState.value.isWorkProfilePaused) {
-            showMessage("Work profile is paused. Turn on work apps to launch ${entry.label}.")
+            _pendingPausedWorkApp.value = entry
             return
         }
         val cfg = _config.value
@@ -684,6 +687,39 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             return
         }
         launchAppDirect(entry)
+    }
+
+    fun dismissPausedWorkAppPrompt() {
+        _pendingPausedWorkApp.value = null
+    }
+
+    fun enableWorkProfileAndLaunch(entry: AppEntry) {
+        _pendingPausedWorkApp.value = null
+        val res = appRepository.setWorkProfilePaused(false)
+        res.onFailure {
+            showMessage("Set Horizon as your Default Home app to turn on Work apps")
+            return
+        }
+        showMessage("Turning on Work apps…")
+        viewModelScope.launch {
+            // Wait briefly for Android to unpause the Work Profile before launching the app
+            repeat(20) {
+                kotlinx.coroutines.delay(150L)
+                appRepository.refreshWorkProfileStateOnly()
+                if (!workProfileState.value.isWorkProfilePaused) {
+                    kotlinx.coroutines.delay(250L)
+                    val cfg = _config.value
+                    if (!cfg.kidsModeEnabled && entry.key in cfg.lockedAppKeys) {
+                        _pendingAuthRequest.value = AuthRequest.UnlockApp(entry)
+                    } else {
+                        launchAppDirect(entry)
+                    }
+                    return@launch
+                }
+            }
+            // Fallback launch attempt if system quiet-mode broadcast lagged
+            launchAppDirect(entry)
+        }
     }
 
     fun launchAppDirect(entry: AppEntry) {
