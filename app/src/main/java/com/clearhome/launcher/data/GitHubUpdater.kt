@@ -30,13 +30,14 @@ data class GitHubReleaseInfo(
     val assetUpdatedAtMs: Long,
     val htmlUrl: String,
     val isUpdateAvailable: Boolean,
+    val missedReleaseCount: Int = 1,
 )
 
 object GitHubUpdater {
     private const val LATEST_RELEASE_API_URL =
         "https://api.github.com/repos/darkside281/HorizonPhoneLauncher/releases/latest"
     private const val RELEASES_API_URL =
-        "https://api.github.com/repos/darkside281/HorizonPhoneLauncher/releases?per_page=5"
+        "https://api.github.com/repos/darkside281/HorizonPhoneLauncher/releases?per_page=20"
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -67,56 +68,90 @@ object GitHubUpdater {
             val currentVersion = pkgInfo?.versionName.orEmpty().ifBlank { "1.0.13" }
             val installedTimeMs = pkgInfo?.lastUpdateTime ?: 0L
 
-            val candidates = buildList {
+            val allReleases = buildList {
+                val seenTags = mutableSetOf<String>()
                 runCatching {
-                    add(json.parseToJsonElement(fetchJsonText(LATEST_RELEASE_API_URL)).jsonObject)
+                    val latestObj = json.parseToJsonElement(fetchJsonText(LATEST_RELEASE_API_URL)).jsonObject
+                    val tag = latestObj["tag_name"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    if (tag.isNotBlank() && seenTags.add(tag)) add(latestObj)
                 }
-                if (isEmpty()) {
-                    json.parseToJsonElement(fetchJsonText(RELEASES_API_URL)).jsonArray.forEach {
-                        add(it.jsonObject)
+                runCatching {
+                    json.parseToJsonElement(fetchJsonText(RELEASES_API_URL)).jsonArray.forEach { el ->
+                        val obj = el.jsonObject
+                        val tag = obj["tag_name"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                        if (tag.isNotBlank() && seenTags.add(tag)) add(obj)
                     }
                 }
+            }.filter { it["draft"]?.jsonPrimitive?.booleanOrNull != true }
+                .sortedWith { a, b ->
+                    val tagA = a["tag_name"]?.jsonPrimitive?.contentOrNull.orEmpty().trim().removePrefix("v").removePrefix("V")
+                    val tagB = b["tag_name"]?.jsonPrimitive?.contentOrNull.orEmpty().trim().removePrefix("v").removePrefix("V")
+                    compareSemver(tagB, tagA) // newest first
+                }
+
+            val latestWithApk = allReleases.firstOrNull { obj ->
+                obj["assets"]?.jsonArray?.any { asset ->
+                    asset.jsonObject["name"]?.jsonPrimitive?.contentOrNull?.endsWith(".apk", ignoreCase = true) == true
+                } == true
+            } ?: throw IllegalStateException("No APK release found on GitHub.")
+
+            val assets = latestWithApk["assets"]!!.jsonArray
+            val apkAsset = assets.map { it.jsonObject }.first { asset ->
+                asset["name"]?.jsonPrimitive?.contentOrNull?.endsWith(".apk", ignoreCase = true) == true
             }
 
-            for (obj in candidates) {
-                if (obj["draft"]?.jsonPrimitive?.booleanOrNull == true) continue
-                val assets = obj["assets"]?.jsonArray ?: continue
-                val apkAsset = assets.map { it.jsonObject }.firstOrNull { asset ->
-                    asset["name"]?.jsonPrimitive?.contentOrNull?.endsWith(".apk", ignoreCase = true) == true
-                } ?: continue
+            val tagName = latestWithApk["tag_name"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val releaseName = latestWithApk["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: tagName
+            val latestNotes = latestWithApk["body"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()
+            val htmlUrl = latestWithApk["html_url"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val apkName = apkAsset["name"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val downloadUrl = apkAsset["browser_download_url"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val sizeBytes = apkAsset["size"]?.jsonPrimitive?.longOrNull ?: 0L
+            val updatedAtIso = apkAsset["updated_at"]?.jsonPrimitive?.contentOrNull
+                ?: latestWithApk["published_at"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val assetUpdatedAtMs = parseIsoUtcMillis(updatedAtIso)
 
-                val tagName = obj["tag_name"]?.jsonPrimitive?.contentOrNull.orEmpty()
-                val releaseName = obj["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: tagName
-                val notes = obj["body"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()
-                val htmlUrl = obj["html_url"]?.jsonPrimitive?.contentOrNull.orEmpty()
-                val apkName = apkAsset["name"]?.jsonPrimitive?.contentOrNull.orEmpty()
-                val downloadUrl = apkAsset["browser_download_url"]?.jsonPrimitive?.contentOrNull.orEmpty()
-                val sizeBytes = apkAsset["size"]?.jsonPrimitive?.longOrNull ?: 0L
-                val updatedAtIso = apkAsset["updated_at"]?.jsonPrimitive?.contentOrNull
-                    ?: obj["published_at"]?.jsonPrimitive?.contentOrNull.orEmpty()
-                val assetUpdatedAtMs = parseIsoUtcMillis(updatedAtIso)
+            val isNewer = isRemoteNewer(
+                currentVersion = currentVersion,
+                remoteTag = tagName,
+                installedTimeMs = installedTimeMs,
+                assetUpdatedAtMs = assetUpdatedAtMs,
+            )
 
-                val isNewer = isRemoteNewer(
-                    currentVersion = currentVersion,
-                    remoteTag = tagName,
-                    installedTimeMs = installedTimeMs,
-                    assetUpdatedAtMs = assetUpdatedAtMs,
-                )
-
-                return@runCatching GitHubReleaseInfo(
-                    tagName = tagName,
-                    releaseName = releaseName,
-                    notes = notes,
-                    apkName = apkName,
-                    apkDownloadUrl = downloadUrl,
-                    apkSizeBytes = sizeBytes,
-                    assetUpdatedAtMs = assetUpdatedAtMs,
-                    htmlUrl = htmlUrl,
-                    isUpdateAvailable = isNewer,
-                )
+            // Collect combined changelog for every release newer than the currently installed version
+            val newerReleases = if (isNewer) {
+                allReleases.filter { obj ->
+                    val rTag = obj["tag_name"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    val rNorm = rTag.trim().removePrefix("v").removePrefix("V")
+                    val curNorm = currentVersion.trim().removePrefix("v").removePrefix("V")
+                    rNorm.isNotBlank() && compareSemver(curNorm, rNorm) < 0
+                }
+            } else {
+                emptyList()
             }
 
-            throw IllegalStateException("No APK release found on GitHub.")
+            val combinedNotes = if (newerReleases.size > 1) {
+                newerReleases.mapNotNull { obj ->
+                    val rTag = obj["tag_name"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    val rBody = obj["body"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()
+                    if (rBody.isBlank()) null else "── $rTag ──\n$rBody"
+                }.joinToString("\n\n").ifBlank { latestNotes }
+            } else {
+                latestNotes
+            }
+
+            GitHubReleaseInfo(
+                tagName = tagName,
+                releaseName = releaseName,
+                notes = combinedNotes,
+                apkName = apkName,
+                apkDownloadUrl = downloadUrl,
+                apkSizeBytes = sizeBytes,
+                assetUpdatedAtMs = assetUpdatedAtMs,
+                htmlUrl = htmlUrl,
+                isUpdateAvailable = isNewer,
+                missedReleaseCount = newerReleases.size.coerceAtLeast(1),
+            )
         }
     }
 
