@@ -2588,19 +2588,17 @@ private fun AboutScreen(
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
-                .padding(24.dp),
+                .padding(horizontal = 20.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Spacer(modifier = Modifier.height(16.dp))
-
             if (appIconBitmap != null) {
                 Image(
                     bitmap = appIconBitmap,
                     contentDescription = "Horizon Phone Launcher Logo",
                     modifier = Modifier
-                        .size(104.dp)
-                        .clip(RoundedCornerShape(26.dp)),
+                        .size(88.dp)
+                        .clip(RoundedCornerShape(22.dp)),
                 )
             }
 
@@ -2638,8 +2636,6 @@ private fun AboutScreen(
                     )
                 }
             }
-
-            Spacer(modifier = Modifier.height(8.dp))
 
             // GitHub Auto-Updater Card
             Card(
