@@ -30,6 +30,8 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -200,7 +202,7 @@ class MainActivity : ComponentActivity() {
                     ActivityInfo.SCREEN_ORIENTATION_USER
                 }
             }
-            // Optional local-only Face-Down Auto-Lock sensor listener
+            // Optional local-only Face-Down Auto-Lock sensor listener (active ONLY while Home is resumed & screen is on)
             DisposableEffect(launcherConfig.faceDownAutoLock) {
                 if (!launcherConfig.faceDownAutoLock) {
                     onDispose { }
@@ -209,6 +211,7 @@ class MainActivity : ComponentActivity() {
                     val accel = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
                     var wasFaceUp = false
                     var faceDownSinceMs = 0L
+                    var registered = false
                     val listener = object : SensorEventListener {
                         override fun onSensorChanged(event: SensorEvent?) {
                             val z = event?.values?.getOrNull(2) ?: return
@@ -231,11 +234,34 @@ class MainActivity : ComponentActivity() {
 
                         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
                     }
-                    if (sensorManager != null && accel != null) {
-                        sensorManager.registerListener(listener, accel, SensorManager.SENSOR_DELAY_NORMAL)
+                    fun startSensor() {
+                        if (!registered && sensorManager != null && accel != null) {
+                            wasFaceUp = false
+                            faceDownSinceMs = 0L
+                            sensorManager.registerListener(listener, accel, SensorManager.SENSOR_DELAY_NORMAL)
+                            registered = true
+                        }
                     }
+                    fun stopSensor() {
+                        if (registered) {
+                            sensorManager?.unregisterListener(listener)
+                            registered = false
+                        }
+                    }
+                    if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        startSensor()
+                    }
+                    val lifecycleObserver = LifecycleEventObserver { _, event ->
+                        when (event) {
+                            Lifecycle.Event.ON_RESUME -> startSensor()
+                            Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> stopSensor()
+                            else -> Unit
+                        }
+                    }
+                    lifecycle.addObserver(lifecycleObserver)
                     onDispose {
-                        sensorManager?.unregisterListener(listener)
+                        lifecycle.removeObserver(lifecycleObserver)
+                        stopSensor()
                     }
                 }
             }
