@@ -485,6 +485,14 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            viewModel.appRepository.iconPackManager.trimPreviewCache()
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         // Pressing Home button returns cleanly to Page 1 of the Home Screen

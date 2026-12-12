@@ -47,6 +47,10 @@ class IconPackManager(private val context: Context) {
     private val loadedPacks = mutableMapOf<String, LoadedIconPack>()
     private val previewCache = LruCache<String, ImageBitmap>(300)
 
+    fun trimPreviewCache() {
+        previewCache.evictAll()
+    }
+
     private val themeIntentActions = listOf(
         "org.adw.launcher.THEMES",
         "com.gau.go.launcherex.theme",

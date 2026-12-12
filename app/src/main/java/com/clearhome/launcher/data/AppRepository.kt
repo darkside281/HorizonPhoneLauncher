@@ -120,7 +120,7 @@ class AppRepository(
         scope.launch(Dispatchers.IO) {
             val serial = userManager.getSerialNumberForUser(user)
             val isWork = user != myUserHandle
-            val density = context.resources.displayMetrics.densityDpi
+            val density = android.util.DisplayMetrics.DENSITY_XHIGH.coerceAtMost(context.resources.displayMetrics.densityDpi)
             val activities = runCatching { launcherApps.getActivityList(packageName, user) }
                 .getOrDefault(emptyList())
             for (info in activities) {
@@ -231,7 +231,7 @@ class AppRepository(
                 workUserSerial = workSerial,
             )
 
-            val density = context.resources.displayMetrics.densityDpi
+            val density = android.util.DisplayMetrics.DENSITY_XHIGH.coerceAtMost(context.resources.displayMetrics.densityDpi)
             val activePack = globalIconPack
             val activeMask = maskUnthemed
             val activeOverrides = customIcons
