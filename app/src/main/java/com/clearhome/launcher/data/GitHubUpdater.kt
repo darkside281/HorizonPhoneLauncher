@@ -33,6 +33,8 @@ data class GitHubReleaseInfo(
 )
 
 object GitHubUpdater {
+    private const val LATEST_RELEASE_API_URL =
+        "https://api.github.com/repos/darkside281/HorizonPhoneLauncher/releases/latest"
     private const val RELEASES_API_URL =
         "https://api.github.com/repos/darkside281/HorizonPhoneLauncher/releases?per_page=5"
 
@@ -41,31 +43,42 @@ object GitHubUpdater {
         isLenient = true
     }
 
+    private fun fetchJsonText(url: String): String {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 10_000
+            readTimeout = 12_000
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("User-Agent", "HorizonPhoneLauncher")
+        }
+        val code = connection.responseCode
+        if (code !in 200..299) {
+            connection.disconnect()
+            throw IllegalStateException("GitHub returned HTTP $code")
+        }
+        return connection.inputStream.bufferedReader().use { it.readText() }.also {
+            connection.disconnect()
+        }
+    }
+
     fun checkLatestRelease(context: Context): Result<GitHubReleaseInfo> {
         return runCatching {
-            val connection = (URL(RELEASES_API_URL).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 10_000
-                readTimeout = 12_000
-                setRequestProperty("Accept", "application/vnd.github+json")
-                setRequestProperty("User-Agent", "HorizonPhoneLauncher")
-            }
-
-            val code = connection.responseCode
-            if (code !in 200..299) {
-                throw IllegalStateException("GitHub returned HTTP $code")
-            }
-
-            val body = connection.inputStream.bufferedReader().use { it.readText() }
-            connection.disconnect()
-
-            val releases = json.parseToJsonElement(body).jsonArray
             val pkgInfo = runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()
             val currentVersion = pkgInfo?.versionName.orEmpty().ifBlank { "1.0.12" }
             val installedTimeMs = pkgInfo?.lastUpdateTime ?: 0L
 
-            for (element in releases) {
-                val obj = element.jsonObject
+            val candidates = buildList {
+                runCatching {
+                    add(json.parseToJsonElement(fetchJsonText(LATEST_RELEASE_API_URL)).jsonObject)
+                }
+                if (isEmpty()) {
+                    json.parseToJsonElement(fetchJsonText(RELEASES_API_URL)).jsonArray.forEach {
+                        add(it.jsonObject)
+                    }
+                }
+            }
+
+            for (obj in candidates) {
                 if (obj["draft"]?.jsonPrimitive?.booleanOrNull == true) continue
                 val assets = obj["assets"]?.jsonArray ?: continue
                 val apkAsset = assets.map { it.jsonObject }.firstOrNull { asset ->
@@ -110,12 +123,13 @@ object GitHubUpdater {
     fun downloadApk(
         context: Context,
         release: GitHubReleaseInfo,
-        onProgress: (Int) -> Unit,
+        onProgress: (pct: Int, downloadedBytes: Long, totalBytes: Long) -> Unit,
     ): Result<File> {
         return runCatching {
             val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
+            updatesDir.listFiles()?.forEach { runCatching { it.delete() } }
+            val partFile = File(updatesDir, "HorizonPhoneLauncher-update.apk.part")
             val outFile = File(updatesDir, "HorizonPhoneLauncher-update.apk")
-            if (outFile.exists()) outFile.delete()
 
             var currentUrl = release.apkDownloadUrl
             var connection: HttpURLConnection? = null
@@ -133,7 +147,7 @@ object GitHubUpdater {
                     setRequestProperty("User-Agent", "HorizonPhoneLauncher")
                 }
                 val code = conn.responseCode
-                if (code in listOf(301, 302, 303, 307, 308)) {
+                if (code in 300..399) {
                     val location = conn.getHeaderField("Location")
                     conn.disconnect()
                     if (location.isNullOrBlank()) throw IllegalStateException("Redirect missing Location")
@@ -155,7 +169,7 @@ object GitHubUpdater {
             var lastReported = -1
 
             activeConn.inputStream.use { input ->
-                outFile.outputStream().use { output ->
+                partFile.outputStream().use { output ->
                     val buffer = ByteArray(16 * 1024)
                     while (true) {
                         val read = input.read(buffer)
@@ -166,7 +180,7 @@ object GitHubUpdater {
                             val pct = ((downloaded * 100L) / totalBytes).toInt().coerceIn(0, 100)
                             if (pct != lastReported) {
                                 lastReported = pct
-                                onProgress(pct)
+                                onProgress(pct, downloaded, totalBytes)
                             }
                         }
                     }
@@ -174,26 +188,40 @@ object GitHubUpdater {
             }
             activeConn.disconnect()
 
-            if (release.apkSizeBytes > 0L && outFile.length() != release.apkSizeBytes) {
-                outFile.delete()
-                throw IllegalStateException("Downloaded APK was incomplete (${outFile.length()} / ${release.apkSizeBytes} bytes)")
+            if (partFile.length() < 100_000L || (release.apkSizeBytes > 0L && partFile.length() != release.apkSizeBytes)) {
+                partFile.delete()
+                throw IllegalStateException("Downloaded APK was incomplete (${partFile.length()} / ${release.apkSizeBytes} bytes)")
             }
-            if (!verifyApkSignatureMatchesCurrentApp(context, outFile)) {
-                outFile.delete()
+            if (!verifyApkSignatureMatchesCurrentApp(context, partFile)) {
+                partFile.delete()
                 throw SecurityException("Downloaded APK signing certificate does not match the installed app")
             }
-            onProgress(100)
+            if (!partFile.renameTo(outFile)) {
+                partFile.copyTo(outFile, overwrite = true)
+                partFile.delete()
+            }
+            onProgress(100, outFile.length(), outFile.length())
             outFile
         }
     }
 
-    fun launchApkInstaller(context: Context, apkFile: File): Boolean {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+    fun canInstallPackages(context: Context): Boolean {
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.O || context.packageManager.canRequestPackageInstalls()
+    }
+
+    fun openInstallPermissionSettings(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val permIntent = Intent(
                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:${context.packageName}"),
             ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             runCatching { context.startActivity(permIntent) }
+        }
+    }
+
+    fun launchApkInstaller(context: Context, apkFile: File): Boolean {
+        if (!canInstallPackages(context)) {
+            openInstallPermissionSettings(context)
             return false
         }
 

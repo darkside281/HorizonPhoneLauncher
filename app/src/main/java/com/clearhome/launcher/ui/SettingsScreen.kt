@@ -2694,6 +2694,17 @@ private fun AboutScreen(
                         }
                     }
 
+                    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+                    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+                        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                                viewModel.onResumeAfterInstallPermission()
+                            }
+                        }
+                        lifecycleOwner.lifecycle.addObserver(observer)
+                        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+                    }
+
                     when (val state = updateState) {
                         UpdateUiState.Idle -> {
                             Text(
@@ -2726,6 +2737,15 @@ private fun AboutScreen(
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.primary,
                             )
+                            if (state.release.notes.isNotBlank()) {
+                                Text(
+                                    text = state.release.notes,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 6,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                )
+                            }
                             FilledTonalButton(
                                 onClick = { viewModel.downloadAndInstallUpdate(state.release) },
                                 modifier = Modifier.fillMaxWidth(),
@@ -2734,8 +2754,15 @@ private fun AboutScreen(
                             }
                         }
                         is UpdateUiState.Downloading -> {
+                            val progressLabel = if (state.totalBytes > 0L) {
+                                val dlMb = state.downloadedBytes / (1024f * 1024f)
+                                val totMb = state.totalBytes / (1024f * 1024f)
+                                String.format(java.util.Locale.US, "Downloading... %.1f / %.1f MB (%d%%)", dlMb, totMb, state.progress)
+                            } else {
+                                "Downloading ${state.release.apkName}... ${state.progress}%"
+                            }
                             Text(
-                                text = "Downloading ${state.release.apkName}... ${state.progress}%",
+                                text = progressLabel,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -2743,6 +2770,19 @@ private fun AboutScreen(
                                 progress = { state.progress / 100f },
                                 modifier = Modifier.fillMaxWidth(),
                             )
+                        }
+                        is UpdateUiState.NeedsInstallPermission -> {
+                            Text(
+                                text = "Enable 'Allow from this source' for Horizon — the installer will launch automatically when you return.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            FilledTonalButton(
+                                onClick = { viewModel.installReadyUpdate() },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text("Allow & Install Now")
+                            }
                         }
                         is UpdateUiState.ReadyToInstall -> {
                             Text(
@@ -2754,15 +2794,23 @@ private fun AboutScreen(
                                 onClick = { viewModel.installReadyUpdate() },
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Text("Install Update")
+                                Text("Install Now")
                             }
                         }
                         is UpdateUiState.Error -> {
                             Text(
-                                text = "Update check failed: ${state.message}",
+                                text = "Update failed: ${state.message}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error,
                             )
+                            if (state.release != null) {
+                                FilledTonalButton(
+                                    onClick = { viewModel.downloadAndInstallUpdate(state.release) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text("Retry Download")
+                                }
+                            }
                         }
                     }
 

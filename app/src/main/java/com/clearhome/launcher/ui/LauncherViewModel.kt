@@ -67,9 +67,15 @@ sealed interface UpdateUiState {
     data object Checking : UpdateUiState
     data class UpToDate(val release: GitHubReleaseInfo) : UpdateUiState
     data class Available(val release: GitHubReleaseInfo) : UpdateUiState
-    data class Downloading(val release: GitHubReleaseInfo, val progress: Int) : UpdateUiState
+    data class Downloading(
+        val release: GitHubReleaseInfo,
+        val progress: Int,
+        val downloadedBytes: Long = 0L,
+        val totalBytes: Long = 0L,
+    ) : UpdateUiState
+    data class NeedsInstallPermission(val release: GitHubReleaseInfo, val apkFile: java.io.File) : UpdateUiState
     data class ReadyToInstall(val release: GitHubReleaseInfo, val apkFile: java.io.File) : UpdateUiState
-    data class Error(val message: String) : UpdateUiState
+    data class Error(val message: String, val release: GitHubReleaseInfo? = null) : UpdateUiState
 }
 
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
@@ -450,36 +456,61 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun downloadAndInstallUpdate(release: GitHubReleaseInfo) {
         if (_updateState.value is UpdateUiState.Downloading) return
-        _updateState.value = UpdateUiState.Downloading(release, 0)
+        _updateState.value = UpdateUiState.Downloading(release, 0, 0L, release.apkSizeBytes)
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             val result = GitHubUpdater.downloadApk(
                 context = getApplication(),
                 release = release,
-                onProgress = { pct ->
-                    _updateState.value = UpdateUiState.Downloading(release, pct)
+                onProgress = { pct, downloaded, total ->
+                    _updateState.value = UpdateUiState.Downloading(release, pct, downloaded, total)
                 },
             )
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                 result.onSuccess { file ->
-                    _updateState.value = UpdateUiState.ReadyToInstall(release, file)
-                    val launched = GitHubUpdater.launchApkInstaller(getApplication(), file)
-                    if (!launched) {
-                        showMessage("Allow 'Install unknown apps' for Horizon, then tap Install Update again")
+                    if (!GitHubUpdater.canInstallPackages(getApplication())) {
+                        _updateState.value = UpdateUiState.NeedsInstallPermission(release, file)
+                        GitHubUpdater.openInstallPermissionSettings(getApplication())
+                        showMessage("Enable 'Allow from this source' — installer will launch automatically when you return")
+                    } else {
+                        _updateState.value = UpdateUiState.ReadyToInstall(release, file)
+                        GitHubUpdater.launchApkInstaller(getApplication(), file)
                     }
                 }.onFailure { err ->
                     val msg = err.message ?: "Download failed"
-                    _updateState.value = UpdateUiState.Error(msg)
+                    _updateState.value = UpdateUiState.Error(msg, release)
                     showMessage("Update download failed: $msg")
                 }
             }
         }
     }
 
+    fun onResumeAfterInstallPermission() {
+        val pending = _updateState.value as? UpdateUiState.NeedsInstallPermission ?: return
+        if (GitHubUpdater.canInstallPackages(getApplication()) && pending.apkFile.exists()) {
+            _updateState.value = UpdateUiState.ReadyToInstall(pending.release, pending.apkFile)
+            GitHubUpdater.launchApkInstaller(getApplication(), pending.apkFile)
+        }
+    }
+
     fun installReadyUpdate() {
-        val current = _updateState.value as? UpdateUiState.ReadyToInstall ?: return
-        val launched = GitHubUpdater.launchApkInstaller(getApplication(), current.apkFile)
-        if (!launched) {
-            showMessage("Allow 'Install unknown apps' for Horizon, then tap Install Update again")
+        when (val current = _updateState.value) {
+            is UpdateUiState.ReadyToInstall -> {
+                if (!GitHubUpdater.canInstallPackages(getApplication())) {
+                    _updateState.value = UpdateUiState.NeedsInstallPermission(current.release, current.apkFile)
+                    GitHubUpdater.openInstallPermissionSettings(getApplication())
+                } else {
+                    GitHubUpdater.launchApkInstaller(getApplication(), current.apkFile)
+                }
+            }
+            is UpdateUiState.NeedsInstallPermission -> {
+                if (GitHubUpdater.canInstallPackages(getApplication())) {
+                    _updateState.value = UpdateUiState.ReadyToInstall(current.release, current.apkFile)
+                    GitHubUpdater.launchApkInstaller(getApplication(), current.apkFile)
+                } else {
+                    GitHubUpdater.openInstallPermissionSettings(getApplication())
+                }
+            }
+            else -> Unit
         }
     }
 
