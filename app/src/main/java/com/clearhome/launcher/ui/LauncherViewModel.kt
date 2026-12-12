@@ -78,6 +78,11 @@ sealed interface UpdateUiState {
     data class Error(val message: String, val release: GitHubReleaseInfo? = null) : UpdateUiState
 }
 
+data class DrawerDragState(
+    val app: AppEntry,
+    val rootPos: androidx.compose.ui.geometry.Offset,
+)
+
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
 
     private val configStore = ConfigStore(application)
@@ -130,6 +135,155 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private val _openFolderId = MutableStateFlow<String?>(null)
     val openFolderId: StateFlow<String?> = _openFolderId.asStateFlow()
+
+    private val _drawerDragState = MutableStateFlow<DrawerDragState?>(null)
+    val drawerDragState: StateFlow<DrawerDragState?> = _drawerDragState.asStateFlow()
+
+    private val _drawerDropRequest = MutableStateFlow<DrawerDragState?>(null)
+    val drawerDropRequest: StateFlow<DrawerDragState?> = _drawerDropRequest.asStateFlow()
+
+    fun startDrawerDrag(app: AppEntry, rootPos: androidx.compose.ui.geometry.Offset) {
+        if (_config.value.lockHomeLayout) {
+            showMessage("Home layout is locked — unlock in Workspace & Dock")
+            return
+        }
+        _drawerDropRequest.value = null
+        _drawerDragState.value = DrawerDragState(app, rootPos)
+    }
+
+    fun updateDrawerDrag(rootPos: androidx.compose.ui.geometry.Offset) {
+        val cur = _drawerDragState.value ?: return
+        _drawerDragState.value = cur.copy(rootPos = rootPos)
+    }
+
+    fun requestDrawerDrop(rootPos: androidx.compose.ui.geometry.Offset) {
+        val cur = _drawerDragState.value ?: return
+        _drawerDropRequest.value = cur.copy(rootPos = rootPos)
+        _drawerDragState.value = null
+        _isDrawerOpen.value = false
+    }
+
+    fun cancelDrawerDrag() {
+        _drawerDragState.value = null
+        _drawerDropRequest.value = null
+    }
+
+    fun clearDrawerDropRequest() {
+        _drawerDropRequest.value = null
+    }
+
+    fun placeAppAtCell(appKey: String, page: Int, col: Int, row: Int) {
+        if (_config.value.lockHomeLayout) {
+            showMessage("Home layout is locked — unlock in Workspace & Dock")
+            return
+        }
+        val app = appsByKey.value[appKey] ?: return
+        updateConfig { cfg ->
+            val targetCol = col.coerceIn(0, cfg.homeColumns - 1)
+            val targetRow = row.coerceIn(0, cfg.homeRows - 1)
+            val occupant = cfg.homeItems.firstOrNull { item ->
+                item.page == page &&
+                    targetCol in item.col until (item.col + item.colSpan) &&
+                    targetRow in item.row until (item.row + item.rowSpan)
+            }
+            when (occupant) {
+                null -> {
+                    val shortcut = HomeItem.AppShortcut(
+                        id = UUID.randomUUID().toString(),
+                        page = page,
+                        col = targetCol,
+                        row = targetRow,
+                        appKey = appKey,
+                    )
+                    cfg.copy(homeItems = cfg.homeItems + shortcut)
+                }
+                is HomeItem.FolderItem -> {
+                    if (appKey in occupant.appKeys) return@updateConfig cfg
+                    val updated = cfg.homeItems.map { item ->
+                        if (item.id == occupant.id) occupant.copy(appKeys = occupant.appKeys + appKey) else item
+                    }
+                    cfg.copy(homeItems = updated)
+                }
+                is HomeItem.AppShortcut -> {
+                    if (occupant.appKey == appKey) return@updateConfig cfg
+                    val folder = HomeItem.FolderItem(
+                        id = UUID.randomUUID().toString(),
+                        page = page,
+                        col = occupant.col,
+                        row = occupant.row,
+                        name = "Folder",
+                        appKeys = listOf(occupant.appKey, appKey),
+                    )
+                    val updated = cfg.homeItems.filterNot { it.id == occupant.id } + folder
+                    cfg.copy(homeItems = updated)
+                }
+                is HomeItem.WidgetItem -> {
+                    // Cell is occupied by a widget; place in nearest open cell on this page
+                    var freeCell: Pair<Int, Int>? = null
+                    outer@ for (r in 0 until cfg.homeRows) {
+                        for (c in 0 until cfg.homeColumns) {
+                            val busy = cfg.homeItems.any { it.page == page && c in it.col until (it.col + it.colSpan) && r in it.row until (it.row + it.rowSpan) }
+                            if (!busy) {
+                                freeCell = c to r
+                                break@outer
+                            }
+                        }
+                    }
+                    if (freeCell == null) {
+                        showMessage("No open space on this page")
+                        return@updateConfig cfg
+                    }
+                    val shortcut = HomeItem.AppShortcut(
+                        id = UUID.randomUUID().toString(),
+                        page = page,
+                        col = freeCell.first,
+                        row = freeCell.second,
+                        appKey = appKey,
+                    )
+                    cfg.copy(homeItems = cfg.homeItems + shortcut)
+                }
+            }
+        }
+        showMessage("Added ${app.label} to Home")
+    }
+
+    fun placeAppInDockAt(appKey: String, position: Int) {
+        if (_config.value.lockHomeLayout) {
+            showMessage("Home layout is locked — unlock in Workspace & Dock")
+            return
+        }
+        val app = appsByKey.value[appKey] ?: return
+        updateConfig { cfg ->
+            val maxSlots = cfg.dockColumns.coerceIn(3, 10)
+            val targetPos = position.coerceIn(0, maxSlots - 1)
+            val existingAtSlot = cfg.dockItems.firstOrNull { it.position == targetPos }
+            val nextDock = when (existingAtSlot) {
+                null -> cfg.dockItems + DockItem.DockApp(
+                    id = UUID.randomUUID().toString(),
+                    position = targetPos,
+                    appKey = appKey,
+                )
+                is DockItem.DockFolder -> {
+                    if (appKey in existingAtSlot.appKeys) return@updateConfig cfg
+                    cfg.dockItems.map {
+                        if (it.id == existingAtSlot.id) existingAtSlot.copy(appKeys = existingAtSlot.appKeys + appKey) else it
+                    }
+                }
+                is DockItem.DockApp -> {
+                    if (existingAtSlot.appKey == appKey) return@updateConfig cfg
+                    val folder = DockItem.DockFolder(
+                        id = UUID.randomUUID().toString(),
+                        position = targetPos,
+                        name = "Folder",
+                        appKeys = listOf(existingAtSlot.appKey, appKey),
+                    )
+                    cfg.dockItems.filterNot { it.id == existingAtSlot.id } + folder
+                }
+            }
+            cfg.copy(dockItems = nextDock)
+        }
+        showMessage("Pinned ${app.label} to Dock")
+    }
 
     private val _currentPage = MutableStateFlow(0)
     val currentPage: StateFlow<Int> = _currentPage.asStateFlow()
@@ -1470,7 +1624,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             )
         }
         _config.value = nextConfig
-        configStore.save(nextConfig)
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { configStore.save(nextConfig) }
         val parts = buildList {
             if (layout.importedAppsCount > 0) add("${layout.importedAppsCount} apps")
             if (layout.importedFoldersCount > 0) add("${layout.importedFoldersCount} folders")
@@ -1486,7 +1640,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             onSuccess = { restored ->
                 val sanitized = deduplicateItemIds(restored)
                 _config.value = sanitized
-                configStore.save(sanitized)
+                viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { configStore.save(sanitized) }
                 showMessage("Backup restored successfully")
                 true
             },
@@ -1526,7 +1680,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun resetToDefaults() {
         val fresh = LauncherConfig()
         _config.value = fresh
-        configStore.save(fresh)
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { configStore.save(fresh) }
         val apps = allApps.value
         if (apps.isNotEmpty()) {
             seedInitialLayout(apps)

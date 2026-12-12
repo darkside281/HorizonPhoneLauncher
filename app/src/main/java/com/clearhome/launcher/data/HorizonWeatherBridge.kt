@@ -4,8 +4,10 @@ import android.content.Context
 import android.content.Intent
 import android.database.ContentObserver
 import android.net.Uri
-import android.os.Handler
-import android.os.Looper
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
@@ -95,14 +97,23 @@ fun rememberCompanionWeather(enabled: Boolean): State<CompanionWeatherData?> {
     val state = remember { mutableStateOf<CompanionWeatherData?>(null) }
 
     DisposableEffect(context, enabled) {
-        if (!enabled || !HorizonWeatherBridge.isInstalled(context)) {
+        if (!enabled) {
             state.value = null
             return@DisposableEffect onDispose {}
         }
-        state.value = HorizonWeatherBridge.queryCurrent(context)
-        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        val scope = CoroutineScope(Dispatchers.IO)
+        fun refreshAsync() {
+            scope.launch {
+                val data = HorizonWeatherBridge.queryCurrent(context)
+                withContext(Dispatchers.Main) {
+                    state.value = data
+                }
+            }
+        }
+        refreshAsync()
+        val observer = object : ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean) {
-                state.value = HorizonWeatherBridge.queryCurrent(context)
+                refreshAsync()
             }
         }
         runCatching {

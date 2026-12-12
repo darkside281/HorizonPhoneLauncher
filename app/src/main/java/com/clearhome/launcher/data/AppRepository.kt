@@ -198,6 +198,24 @@ class AppRepository(
         }.getOrNull()
     }
 
+    fun refreshWorkProfileStateOnly() {
+        scope.launch(Dispatchers.IO) {
+            val profiles = userManager.userProfiles
+            val workHandle = profiles.firstOrNull { it != myUserHandle }
+            val isPaused = workHandle?.let { userManager.isQuietModeEnabled(it) } ?: false
+            val workSerial = workHandle?.let { userManager.getSerialNumberForUser(it) }
+            val next = WorkProfileState(
+                hasWorkProfile = workHandle != null,
+                isWorkProfilePaused = isPaused,
+                workUserHandle = workHandle,
+                workUserSerial = workSerial,
+            )
+            if (_workProfileState.value != next) {
+                _workProfileState.value = next
+            }
+        }
+    }
+
     fun refresh() {
         refreshJob?.cancel()
         refreshJob = scope.launch(Dispatchers.IO) {

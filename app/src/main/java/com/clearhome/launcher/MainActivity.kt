@@ -51,6 +51,7 @@ import androidx.compose.runtime.setValue
 import com.clearhome.launcher.ui.WallpaperPickerDialog
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.clearhome.launcher.data.AuthHelper
 import com.clearhome.launcher.model.HomeLayoutMode
@@ -267,6 +268,7 @@ class MainActivity : ComponentActivity() {
             }
             ClearHomeTheme(themeMode = launcherConfig.themeMode) {
                 val isDrawerOpen by viewModel.isDrawerOpen.collectAsState()
+                val drawerDragState by viewModel.drawerDragState.collectAsState()
                 val drawerAutoFocus by viewModel.drawerAutoFocusSearch.collectAsState()
                 val isSettingsOpen by viewModel.isSettingsOpen.collectAsState()
                 val isWallpaperPickerOpen by viewModel.isWallpaperPickerOpen.collectAsState()
@@ -381,7 +383,7 @@ class MainActivity : ComponentActivity() {
                     }
 
                     AnimatedVisibility(
-                        visible = isDrawerOpen && !launcherConfig.kidsModeEnabled,
+                        visible = (isDrawerOpen || drawerDragState != null) && !launcherConfig.kidsModeEnabled,
                         enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
                         exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut(),
                     ) {
@@ -389,6 +391,9 @@ class MainActivity : ComponentActivity() {
                             viewModel = viewModel,
                             autoFocusSearch = drawerAutoFocus,
                             onClose = { viewModel.closeDrawer() },
+                            modifier = Modifier.graphicsLayer {
+                                alpha = if (drawerDragState != null) 0f else 1f
+                            },
                         )
                     }
 
@@ -470,7 +475,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        viewModel.appRepository.refresh()
+        // AppRepository already receives live LauncherApps.Callback events; only refresh Work Profile quiet state here
+        viewModel.appRepository.refreshWorkProfileStateOnly()
         viewModel.checkForUpdates(manual = false)
     }
 

@@ -177,6 +177,39 @@ fun HomeScreen(
     var gridBoundsInRoot by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     var folderDragTargetCell by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var folderDragOverRemove by remember { mutableStateOf(false) }
+    // Continuous drag-from-app-drawer state
+    val drawerDragState by viewModel.drawerDragState.collectAsState()
+    val drawerDropRequest by viewModel.drawerDropRequest.collectAsState()
+    val drawerDragTargetDockPos = remember(drawerDragState, dockBoundsInRoot, config.showDock, config.dockColumns) {
+        val st = drawerDragState ?: return@remember null
+        if (!config.showDock || dockBoundsInRoot.width <= 0f || dockBoundsInRoot.height <= 0f) return@remember null
+        if (st.rootPos.y >= dockBoundsInRoot.top - 24f && st.rootPos.y <= dockBoundsInRoot.bottom + 48f) {
+            val slotW = dockBoundsInRoot.width / config.dockColumns.coerceAtLeast(1)
+            ((st.rootPos.x - dockBoundsInRoot.left) / slotW).toInt().coerceIn(0, config.dockColumns - 1)
+        } else null
+    }
+    val drawerDragTargetCell = remember(drawerDragState, drawerDragTargetDockPos, gridBoundsInRoot, config.homeColumns, config.homeRows) {
+        val st = drawerDragState ?: return@remember null
+        if (drawerDragTargetDockPos != null) return@remember null
+        val bounds = gridBoundsInRoot
+        if (bounds.width <= 0f || bounds.height <= 0f) return@remember null
+        val cellW = bounds.width / config.homeColumns.coerceAtLeast(1)
+        val cellH = bounds.height / config.homeRows.coerceAtLeast(1)
+        val c = ((st.rootPos.x - bounds.left) / cellW).toInt().coerceIn(0, config.homeColumns - 1)
+        val r = ((st.rootPos.y - bounds.top) / cellH).toInt().coerceIn(0, config.homeRows - 1)
+        c to r
+    }
+    val drawerDragEdgeDirection = remember(drawerDragState, gridBoundsInRoot) {
+        val st = drawerDragState ?: return@remember 0
+        val bounds = gridBoundsInRoot
+        if (bounds.width <= 0f) return@remember 0
+        val edgeZone = bounds.width * 0.11f
+        when {
+            st.rootPos.x < bounds.left + edgeZone -> -1
+            st.rootPos.x > bounds.right - edgeZone -> 1
+            else -> 0
+        }
+    }
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
     val dragMenuScope = rememberCoroutineScope()
@@ -220,12 +253,14 @@ fun HomeScreen(
             }
         }
 
-        // Auto-flip pages smoothly when dragging an app, folder, or widget near the left/right screen edge
-        LaunchedEffect(draggingItem?.id, dragEdgeDirection) {
-            if (draggingItem == null || dragEdgeDirection == 0) return@LaunchedEffect
-            while (draggingItem != null && dragEdgeDirection != 0) {
+        // Auto-flip pages smoothly when dragging an app, folder, widget, or drawer app near the left/right screen edge
+        val activeEdgeDir = if (drawerDragState != null) drawerDragEdgeDirection else dragEdgeDirection
+        val isEdgeFlipDragActive = draggingItem != null || drawerDragState != null
+        LaunchedEffect(isEdgeFlipDragActive, activeEdgeDir) {
+            if (!isEdgeFlipDragActive || activeEdgeDir == 0) return@LaunchedEffect
+            while ((draggingItem != null || drawerDragState != null) && activeEdgeDir != 0) {
                 delay(450L)
-                val targetVirtual = pagerState.currentPage + dragEdgeDirection
+                val targetVirtual = pagerState.currentPage + activeEdgeDir
                 val canFlip = useInfinite || (targetVirtual in 0 until pageCount)
                 if (canFlip) {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -234,6 +269,31 @@ fun HomeScreen(
                     break
                 }
                 delay(350L)
+            }
+        }
+
+        // Commit drop when user releases an app dragged straight from the App Drawer
+        LaunchedEffect(drawerDropRequest) {
+            val drop = drawerDropRequest ?: return@LaunchedEffect
+            viewModel.clearDrawerDropRequest()
+            val pos = drop.rootPos
+            val droppedOnDock = config.showDock &&
+                dockBoundsInRoot.width > 0f &&
+                dockBoundsInRoot.height > 0f &&
+                pos.y >= dockBoundsInRoot.top - 24f &&
+                pos.y <= dockBoundsInRoot.bottom + 48f
+            if (droppedOnDock) {
+                val slotW = dockBoundsInRoot.width / config.dockColumns.coerceAtLeast(1)
+                val slot = ((pos.x - dockBoundsInRoot.left) / slotW).toInt().coerceIn(0, config.dockColumns - 1)
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                viewModel.placeAppInDockAt(drop.app.key, slot)
+            } else if (gridBoundsInRoot.width > 0f && gridBoundsInRoot.height > 0f) {
+                val cellW = gridBoundsInRoot.width / config.homeColumns.coerceAtLeast(1)
+                val cellH = gridBoundsInRoot.height / config.homeRows.coerceAtLeast(1)
+                val col = ((pos.x - gridBoundsInRoot.left) / cellW).toInt().coerceIn(0, config.homeColumns - 1)
+                val row = ((pos.y - gridBoundsInRoot.top) / cellH).toInt().coerceIn(0, config.homeRows - 1)
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                viewModel.placeAppAtCell(drop.app.key, currentLogicalPage, col, row)
             }
         }
 
@@ -518,10 +578,11 @@ fun HomeScreen(
                         val activeDrag = draggingItem?.takeIf { pageIndex == currentLogicalPage }
                         val activeFolderDrag = folderDragApp?.takeIf { pageIndex == currentLogicalPage }
                         val activeDockDrag = draggingDockItem?.takeIf { pageIndex == currentLogicalPage }
+                        val activeDrawerDrag = drawerDragState?.takeIf { pageIndex == currentLogicalPage }
                         val activeResizeWidget = resizingWidgetId?.let { id ->
                             pageItems.filterIsInstance<HomeItem.WidgetItem>().firstOrNull { it.id == id }
                         }
-                        if (activeDrag != null || activeFolderDrag != null || activeDockDrag != null || activeResizeWidget != null) {
+                        if (activeDrag != null || activeFolderDrag != null || activeDockDrag != null || activeDrawerDrag != null || activeResizeWidget != null) {
                             for (r in 0 until config.homeRows) {
                                 for (c in 0 until config.homeColumns) {
                                     Box(
@@ -561,6 +622,22 @@ fun HomeScreen(
                                 }
                             } else if (activeFolderDrag != null && !folderDragOverRemove) {
                                 folderDragTargetCell?.let { (tCol, tRow) ->
+                                    Box(
+                                        modifier = Modifier
+                                            .offset(x = cellWidth * tCol, y = cellHeight * tRow)
+                                            .size(width = cellWidth, height = cellHeight)
+                                            .padding(4.dp)
+                                            .clip(RoundedCornerShape(18.dp))
+                                            .border(
+                                                width = 2.dp,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                shape = RoundedCornerShape(18.dp),
+                                            )
+                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)),
+                                    )
+                                }
+                            } else if (activeDrawerDrag != null && drawerDragTargetDockPos == null) {
+                                drawerDragTargetCell?.let { (tCol, tRow) ->
                                     Box(
                                         modifier = Modifier
                                             .offset(x = cellWidth * tCol, y = cellHeight * tRow)
@@ -1708,6 +1785,46 @@ fun HomeScreen(
                 AppIconTile(
                     entry = app,
                     iconSize = homeIconDp,
+                    showLabel = config.showHomeLabels,
+                    onWallpaper = true,
+                    onClick = {},
+                    onLongClick = null,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+
+    // Floating dragged icon while continuously dragging an app from the App Drawer onto Home
+    drawerDragState?.let { st ->
+        val dragBoxWidth = (homeIconDp + 28.dp)
+        val halfWidthPx = with(density) { (dragBoxWidth / 2).toPx() }
+        val halfIconPx = with(density) { (homeIconDp / 2).toPx() }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(50f),
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(dragBoxWidth)
+                    .offset {
+                        IntOffset(
+                            (st.rootPos.x - halfWidthPx).roundToInt(),
+                            (st.rootPos.y - halfIconPx).roundToInt(),
+                        )
+                    }
+                    .graphicsLayer {
+                        scaleX = 1.15f
+                        scaleY = 1.15f
+                        alpha = 0.94f
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                AppIconTile(
+                    entry = st.app,
+                    iconSize = homeIconDp,
+                    iconShape = config.iconShape,
                     showLabel = config.showHomeLabels,
                     onWallpaper = true,
                     onClick = {},

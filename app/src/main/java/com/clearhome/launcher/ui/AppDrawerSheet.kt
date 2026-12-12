@@ -3,6 +3,7 @@ package com.clearhome.launcher.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +41,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import com.clearhome.launcher.model.AppCategory
 import com.clearhome.launcher.model.BadgeStyle
 import com.clearhome.launcher.model.DrawerViewMode
+import com.clearhome.launcher.model.HomeLayoutMode
 import kotlin.math.ceil
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -95,7 +97,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -155,6 +161,7 @@ fun AppDrawerSheet(
         }
     }
 
+    val canDragToHome = config.homeLayoutMode == HomeLayoutMode.CLASSIC_GRID && !config.lockHomeLayout
     val pullToDismissConnection = remember(gridState, minimalListState, dismissThresholdPx, effectiveViewMode) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -610,35 +617,43 @@ fun AppDrawerSheet(
 
                         items(displayedApps, key = { it.key }) { app ->
                             val badgeCount = badgeCounts[app.badgeKey] ?: 0
-                            @OptIn(ExperimentalFoundationApi::class)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .combinedClickable(
-                                        onClick = {
-                                            onClose()
-                                            viewModel.launchApp(app)
-                                        },
-                                        onLongClick = { contextMenuApp = app },
-                                    )
-                                    .padding(horizontal = 12.dp, vertical = 13.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                            DrawerDragToHomeBox(
+                                app = app,
+                                enabled = canDragToHome,
+                                onLongPressMenu = { contextMenuApp = app },
+                                viewModel = viewModel,
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Text(
-                                    text = app.label,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                if (effectiveBadgeStyle != BadgeStyle.OFF && badgeCount > 0) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primary),
+                                @OptIn(ExperimentalFoundationApi::class)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .combinedClickable(
+                                            onClick = {
+                                                onClose()
+                                                viewModel.launchApp(app)
+                                            },
+                                            onLongClick = if (canDragToHome) null else { { contextMenuApp = app } },
+                                        )
+                                        .padding(horizontal = 12.dp, vertical = 13.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = app.label,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.weight(1f),
                                     )
+                                    if (effectiveBadgeStyle != BadgeStyle.OFF && badgeCount > 0) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(8.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.primary),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -692,21 +707,28 @@ fun AppDrawerSheet(
                                 modifier = Modifier.fillMaxSize(),
                             ) {
                                 items(pageApps, key = { it.key }) { app ->
-                                    AppIconTile(
-                                        entry = app,
-                                        iconSize = drawerIconDp,
-                                        iconShape = config.iconShape,
-                                        showLabel = config.showDrawerLabels,
-                                        onWallpaper = false,
-                                        isDimmed = app.isWorkProfile && workState.isWorkProfilePaused,
-                                        badgeCount = badgeCounts[app.badgeKey] ?: 0,
-                                        badgeStyle = effectiveBadgeStyle,
-                                        onClick = {
-                                            onClose()
-                                            viewModel.launchApp(app)
-                                        },
-                                        onLongClick = { contextMenuApp = app },
-                                    )
+                                    DrawerDragToHomeBox(
+                                        app = app,
+                                        enabled = canDragToHome,
+                                        onLongPressMenu = { contextMenuApp = app },
+                                        viewModel = viewModel,
+                                    ) {
+                                        AppIconTile(
+                                            entry = app,
+                                            iconSize = drawerIconDp,
+                                            iconShape = config.iconShape,
+                                            showLabel = config.showDrawerLabels,
+                                            onWallpaper = false,
+                                            isDimmed = app.isWorkProfile && workState.isWorkProfilePaused,
+                                            badgeCount = badgeCounts[app.badgeKey] ?: 0,
+                                            badgeStyle = effectiveBadgeStyle,
+                                            onClick = {
+                                                onClose()
+                                                viewModel.launchApp(app)
+                                            },
+                                            onLongClick = if (canDragToHome) null else { { contextMenuApp = app } },
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -795,7 +817,13 @@ fun AppDrawerSheet(
                                                     horizontalArrangement = Arrangement.SpaceEvenly,
                                                 ) {
                                                     quickLaunchApps.forEach { app ->
-                                                        Box(modifier = Modifier.weight(1f)) {
+                                                        DrawerDragToHomeBox(
+                                                            app = app,
+                                                            enabled = canDragToHome,
+                                                            onLongPressMenu = { contextMenuApp = app },
+                                                            viewModel = viewModel,
+                                                            modifier = Modifier.weight(1f),
+                                                        ) {
                                                             AppIconTile(
                                                                 entry = app,
                                                                 iconSize = drawerIconDp,
@@ -809,7 +837,7 @@ fun AppDrawerSheet(
                                                                     onClose()
                                                                     viewModel.launchApp(app)
                                                                 },
-                                                                onLongClick = { contextMenuApp = app },
+                                                                onLongClick = if (canDragToHome) null else { { contextMenuApp = app } },
                                                                 modifier = Modifier.fillMaxWidth(),
                                                             )
                                                         }
@@ -826,21 +854,28 @@ fun AppDrawerSheet(
                             }
 
                             items(displayedApps, key = { it.key }) { app ->
-                                AppIconTile(
-                                    entry = app,
-                                    iconSize = drawerIconDp,
-                                    iconShape = config.iconShape,
-                                    showLabel = config.showDrawerLabels,
-                                    onWallpaper = false,
-                                    isDimmed = app.isWorkProfile && workState.isWorkProfilePaused,
-                                    badgeCount = badgeCounts[app.badgeKey] ?: 0,
-                                    badgeStyle = effectiveBadgeStyle,
-                                    onClick = {
-                                        onClose()
-                                        viewModel.launchApp(app)
-                                    },
-                                    onLongClick = { contextMenuApp = app },
-                                )
+                                DrawerDragToHomeBox(
+                                    app = app,
+                                    enabled = canDragToHome,
+                                    onLongPressMenu = { contextMenuApp = app },
+                                    viewModel = viewModel,
+                                ) {
+                                    AppIconTile(
+                                        entry = app,
+                                        iconSize = drawerIconDp,
+                                        iconShape = config.iconShape,
+                                        showLabel = config.showDrawerLabels,
+                                        onWallpaper = false,
+                                        isDimmed = app.isWorkProfile && workState.isWorkProfilePaused,
+                                        badgeCount = badgeCounts[app.badgeKey] ?: 0,
+                                        badgeStyle = effectiveBadgeStyle,
+                                        onClick = {
+                                            onClose()
+                                            viewModel.launchApp(app)
+                                        },
+                                        onLongClick = if (canDragToHome) null else { { contextMenuApp = app } },
+                                    )
+                                }
                             }
                         }
 
@@ -1178,5 +1213,70 @@ fun AppDrawerSheet(
                 TextButton(onClick = { folderPickerApp = null }) { Text("Cancel") }
             },
         )
+    }
+}
+
+@Composable
+private fun DrawerDragToHomeBox(
+    app: AppEntry,
+    enabled: Boolean,
+    onLongPressMenu: () -> Unit,
+    viewModel: LauncherViewModel,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val haptic = LocalHapticFeedback.current
+    var tileRootPos by remember { mutableStateOf(Offset.Zero) }
+    Box(
+        modifier = modifier
+            .onGloballyPositioned { coords ->
+                tileRootPos = coords.positionInRoot()
+            }
+            .then(
+                if (enabled) {
+                    Modifier.pointerInput(app.key, enabled) {
+                        var didDrag = false
+                        var startRoot = Offset.Zero
+                        var totalDrag = Offset.Zero
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = { localOffset ->
+                                didDrag = false
+                                totalDrag = Offset.Zero
+                                startRoot = tileRootPos + localOffset
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                totalDrag += dragAmount
+                                val currentRoot = startRoot + totalDrag
+                                if (!didDrag && totalDrag.getDistance() > 14f) {
+                                    didDrag = true
+                                    viewModel.startDrawerDrag(app, currentRoot)
+                                } else if (didDrag) {
+                                    viewModel.updateDrawerDrag(currentRoot)
+                                }
+                            },
+                            onDragEnd = {
+                                if (didDrag) {
+                                    viewModel.requestDrawerDrop(startRoot + totalDrag)
+                                } else {
+                                    onLongPressMenu()
+                                }
+                                didDrag = false
+                            },
+                            onDragCancel = {
+                                if (didDrag) {
+                                    viewModel.cancelDrawerDrag()
+                                }
+                                didDrag = false
+                            },
+                        )
+                    }
+                } else {
+                    Modifier
+                },
+            ),
+    ) {
+        content()
     }
 }
