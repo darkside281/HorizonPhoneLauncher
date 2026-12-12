@@ -20,6 +20,13 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
 
+data class ReleaseChangelogEntry(
+    val tagName: String,
+    val publishedDate: String,
+    val body: String,
+    val isNewerThanInstalled: Boolean,
+)
+
 data class GitHubReleaseInfo(
     val tagName: String,
     val releaseName: String,
@@ -31,6 +38,7 @@ data class GitHubReleaseInfo(
     val htmlUrl: String,
     val isUpdateAvailable: Boolean,
     val missedReleaseCount: Int = 1,
+    val fullChangelog: List<ReleaseChangelogEntry> = emptyList(),
 )
 
 object GitHubUpdater {
@@ -118,24 +126,31 @@ object GitHubUpdater {
                 assetUpdatedAtMs = assetUpdatedAtMs,
             )
 
-            // Collect combined changelog for every release newer than the currently installed version
-            val newerReleases = if (isNewer) {
-                allReleases.filter { obj ->
-                    val rTag = obj["tag_name"]?.jsonPrimitive?.contentOrNull.orEmpty()
-                    val rNorm = rTag.trim().removePrefix("v").removePrefix("V")
-                    val curNorm = currentVersion.trim().removePrefix("v").removePrefix("V")
-                    rNorm.isNotBlank() && compareSemver(curNorm, rNorm) < 0
-                }
-            } else {
-                emptyList()
+            val curNorm = currentVersion.trim().removePrefix("v").removePrefix("V")
+            val dateFmt = SimpleDateFormat("MMM d, yyyy", Locale.getDefault())
+            val fullChangelog = allReleases.mapNotNull { obj ->
+                val rTag = obj["tag_name"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                val rBody = obj["body"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()
+                if (rTag.isBlank()) return@mapNotNull null
+                val rNorm = rTag.trim().removePrefix("v").removePrefix("V")
+                val pubIso = obj["published_at"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                val pubMs = parseIsoUtcMillis(pubIso)
+                val pubDate = if (pubMs > 0L) dateFmt.format(java.util.Date(pubMs)) else ""
+                ReleaseChangelogEntry(
+                    tagName = rTag,
+                    publishedDate = pubDate,
+                    body = rBody.ifBlank { "Bug fixes and improvements." },
+                    isNewerThanInstalled = rNorm.isNotBlank() && compareSemver(curNorm, rNorm) < 0,
+                )
             }
 
-            val combinedNotes = if (newerReleases.size > 1) {
-                newerReleases.mapNotNull { obj ->
-                    val rTag = obj["tag_name"]?.jsonPrimitive?.contentOrNull.orEmpty()
-                    val rBody = obj["body"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()
-                    if (rBody.isBlank()) null else "── $rTag ──\n$rBody"
-                }.joinToString("\n\n").ifBlank { latestNotes }
+            // Collect combined changelog for every release newer than the currently installed version
+            val newerEntries = if (isNewer) fullChangelog.filter { it.isNewerThanInstalled } else emptyList()
+
+            val combinedNotes = if (newerEntries.size > 1) {
+                newerEntries.joinToString("\n\n") { entry ->
+                    "## ${entry.tagName}\n${entry.body}"
+                }.ifBlank { latestNotes }
             } else {
                 latestNotes
             }
@@ -150,7 +165,8 @@ object GitHubUpdater {
                 assetUpdatedAtMs = assetUpdatedAtMs,
                 htmlUrl = htmlUrl,
                 isUpdateAvailable = isNewer,
-                missedReleaseCount = newerReleases.size.coerceAtLeast(1),
+                missedReleaseCount = newerEntries.size.coerceAtLeast(1),
+                fullChangelog = fullChangelog,
             )
         }
     }

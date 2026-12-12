@@ -2553,6 +2553,7 @@ private fun AboutScreen(
     val context = LocalContext.current
     val config by viewModel.config.collectAsState()
     val updateState by viewModel.updateState.collectAsState()
+    var showFullChangelogDialog by remember { mutableStateOf(false) }
     val versionName = remember {
         runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.0.14"
@@ -2723,6 +2724,14 @@ private fun AboutScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.primary,
                             )
+                            if (state.release.fullChangelog.isNotEmpty()) {
+                                TextButton(
+                                    onClick = { showFullChangelogDialog = true },
+                                    modifier = Modifier.align(Alignment.End),
+                                ) {
+                                    Text("View Full Changelog")
+                                }
+                            }
                         }
                         is UpdateUiState.Available -> {
                             val sizeMb = if (state.release.apkSizeBytes > 0L) {
@@ -2748,7 +2757,7 @@ private fun AboutScreen(
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .heightIn(max = 220.dp)
+                                            .heightIn(max = 200.dp)
                                             .verticalScroll(rememberScrollState())
                                             .padding(12.dp),
                                         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -2759,11 +2768,15 @@ private fun AboutScreen(
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.primary,
                                         )
-                                        Text(
-                                            text = state.release.notes,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
+                                        FormattedReleaseNotes(raw = state.release.notes)
+                                    }
+                                }
+                                if (state.release.fullChangelog.isNotEmpty()) {
+                                    TextButton(
+                                        onClick = { showFullChangelogDialog = true },
+                                        modifier = Modifier.align(Alignment.End),
+                                    ) {
+                                        Text("View Full Changelog")
                                     }
                                 }
                             }
@@ -2901,6 +2914,139 @@ private fun AboutScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            }
+        }
+    }
+
+    val changelogEntries = when (val st = updateState) {
+        is UpdateUiState.Available -> st.release.fullChangelog
+        is UpdateUiState.UpToDate -> st.release.fullChangelog
+        is UpdateUiState.Downloading -> st.release.fullChangelog
+        is UpdateUiState.ReadyToInstall -> st.release.fullChangelog
+        is UpdateUiState.NeedsInstallPermission -> st.release.fullChangelog
+        else -> emptyList()
+    }
+    if (showFullChangelogDialog && changelogEntries.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = { showFullChangelogDialog = false },
+            title = { Text("Full Changelog") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 460.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    changelogEntries.forEachIndexed { idx, entry ->
+                        if (idx > 0) HorizontalDivider()
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (entry.isNewerThanInstalled) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHighest
+                                    },
+                                ) {
+                                    Text(
+                                        text = entry.tagName,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (entry.isNewerThanInstalled) {
+                                            MaterialTheme.colorScheme.onPrimary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    )
+                                }
+                                if (entry.isNewerThanInstalled) {
+                                    Text(
+                                        text = "NEW",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                                if (entry.publishedDate.isNotBlank()) {
+                                    Text(
+                                        text = entry.publishedDate,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            FormattedReleaseNotes(raw = entry.body)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showFullChangelogDialog = false }) { Text("Close") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun FormattedReleaseNotes(raw: String) {
+    val lines = remember(raw) { raw.lines() }
+    val boldColor = MaterialTheme.colorScheme.onSurface
+    val bodyColor = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        lines.forEach { rawLine ->
+            val line = rawLine.trim()
+            if (line.isBlank()) {
+                Spacer(Modifier.height(2.dp))
+            } else if (line.startsWith("#")) {
+                val heading = line.trimStart('#').trim()
+                if (heading.isNotBlank()) {
+                    Text(
+                        text = heading,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            } else {
+                val isBullet = line.startsWith("- ") || line.startsWith("* ") || line.startsWith("• ")
+                val content = if (isBullet) line.drop(2).trim() else line
+                val annotated = remember(content, boldColor, bodyColor) {
+                    androidx.compose.ui.text.buildAnnotatedString {
+                        if (isBullet) append("• ")
+                        var i = 0
+                        while (i < content.length) {
+                            val startBold = content.indexOf("**", i)
+                            if (startBold < 0) {
+                                append(content.substring(i).replace("`", ""))
+                                break
+                            }
+                            if (startBold > i) {
+                                append(content.substring(i, startBold).replace("`", ""))
+                            }
+                            val endBold = content.indexOf("**", startBold + 2)
+                            if (endBold < 0) {
+                                append(content.substring(startBold + 2).replace("`", ""))
+                                break
+                            }
+                            pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.SemiBold, color = boldColor))
+                            append(content.substring(startBold + 2, endBold).replace("`", ""))
+                            pop()
+                            i = endBold + 2
+                        }
+                    }
+                }
+                Text(
+                    text = annotated,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = bodyColor,
+                )
             }
         }
     }
