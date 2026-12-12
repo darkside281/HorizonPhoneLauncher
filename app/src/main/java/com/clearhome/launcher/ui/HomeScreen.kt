@@ -2293,6 +2293,14 @@ private fun HomeWidgetContainer(
                             }
                         }
                         applyCornerClip(hostView, cornerRadiusDp)
+                        if (isResizing) {
+                            val now = android.os.SystemClock.uptimeMillis()
+                            val cancelEvent = android.view.MotionEvent.obtain(
+                                now, now, android.view.MotionEvent.ACTION_CANCEL, 0f, 0f, 0,
+                            )
+                            hostView.dispatchTouchEvent(cancelEvent)
+                            cancelEvent.recycle()
+                        }
                         val currentSize = widgetWidthDp to widgetHeightDp
                         if (lastReportedSize != currentSize) {
                             lastReportedSize = currentSize
@@ -2342,6 +2350,18 @@ private fun HomeWidgetContainer(
         }
 
         if (isResizing) {
+            // Absorb all touches on the widget body while resizing so dragging handles never launches the widget's app
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(widgetItem.id, isResizing) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                awaitPointerEvent().changes.forEach { it.consume() }
+                            }
+                        }
+                    },
+            )
             // 4 Interactive Side Resize Handles (Left, Right, Top, Bottom)
             // RIGHT handle
             ResizeHandleDot(
