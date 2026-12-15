@@ -73,7 +73,7 @@ object GitHubUpdater {
     fun checkLatestRelease(context: Context): Result<GitHubReleaseInfo> {
         return runCatching {
             val pkgInfo = runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()
-            val currentVersion = pkgInfo?.versionName.orEmpty().ifBlank { "1.0.14" }
+            val currentVersion = pkgInfo?.versionName.orEmpty().ifBlank { "1.0.15" }
             val installedTimeMs = pkgInfo?.lastUpdateTime ?: 0L
 
             val allReleases = buildList {
