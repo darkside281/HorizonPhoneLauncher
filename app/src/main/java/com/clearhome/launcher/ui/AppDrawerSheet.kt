@@ -1226,6 +1226,9 @@ private fun DrawerDragToHomeBox(
     content: @Composable () -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val dragSlopPx = remember(density) { with(density) { 20.dp.toPx() } }
     var tileRootPos by remember { mutableStateOf(Offset.Zero) }
     Box(
         modifier = modifier
@@ -1236,39 +1239,56 @@ private fun DrawerDragToHomeBox(
                 if (enabled) {
                     Modifier.pointerInput(app.key, enabled) {
                         var didDrag = false
+                        var menuOpened = false
                         var startRoot = Offset.Zero
                         var totalDrag = Offset.Zero
+                        var menuTimerJob: kotlinx.coroutines.Job? = null
                         detectDragGesturesAfterLongPress(
                             onDragStart = { localOffset ->
                                 didDrag = false
+                                menuOpened = false
                                 totalDrag = Offset.Zero
                                 startRoot = tileRootPos + localOffset
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                menuTimerJob?.cancel()
+                                menuTimerJob = scope.launch {
+                                    kotlinx.coroutines.delay(320L)
+                                    if (!didDrag) {
+                                        menuOpened = true
+                                        onLongPressMenu()
+                                    }
+                                }
                             },
                             onDrag = { change, dragAmount ->
                                 change.consume()
+                                if (menuOpened) return@detectDragGesturesAfterLongPress
                                 totalDrag += dragAmount
                                 val currentRoot = startRoot + totalDrag
-                                if (!didDrag && totalDrag.getDistance() > 14f) {
+                                if (!didDrag && totalDrag.getDistance() > dragSlopPx) {
                                     didDrag = true
+                                    menuTimerJob?.cancel()
                                     viewModel.startDrawerDrag(app, currentRoot)
                                 } else if (didDrag) {
                                     viewModel.updateDrawerDrag(currentRoot)
                                 }
                             },
                             onDragEnd = {
+                                menuTimerJob?.cancel()
                                 if (didDrag) {
                                     viewModel.requestDrawerDrop(startRoot + totalDrag)
-                                } else {
+                                } else if (!menuOpened) {
                                     onLongPressMenu()
                                 }
                                 didDrag = false
+                                menuOpened = false
                             },
                             onDragCancel = {
+                                menuTimerJob?.cancel()
                                 if (didDrag) {
                                     viewModel.cancelDrawerDrag()
                                 }
                                 didDrag = false
+                                menuOpened = false
                             },
                         )
                     }
