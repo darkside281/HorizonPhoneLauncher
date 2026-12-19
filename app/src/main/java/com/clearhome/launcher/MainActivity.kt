@@ -502,9 +502,17 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        // Re-sync AppWidgetHost on every return Home so Android flushes all latest RemoteViews
+        // updates that occurred while the launcher was backgrounded or frozen.
+        runCatching { appWidgetHost.startListening() }
         // AppRepository already receives live LauncherApps.Callback events; only refresh Work Profile quiet state here
         viewModel.appRepository.refreshWorkProfileStateOnly()
         viewModel.checkForUpdates(manual = false)
+    }
+
+    override fun onStop() {
+        runCatching { appWidgetHost.stopListening() }
+        super.onStop()
     }
 
     override fun onDestroy() {
